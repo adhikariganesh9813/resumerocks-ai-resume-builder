@@ -32,7 +32,7 @@ function link(value, label) {
 function educationDates(entry) {
   let end = (entry.endDate || '').trim();
   if (!entry.completed && end && !/\(expected\)/i.test(end)) end = `${end} (Expected)`;
-  return [entry.startDate, end].filter(Boolean).join(' – ');
+  return [entry.startDate, end].filter(Boolean).join(' - ');
 }
 
 function section(title, body) {
@@ -105,7 +105,7 @@ function renderEducation(education, certifications, coursework) {
 function renderExperience(experience) {
   return (experience || [])
     .map((e) => {
-      const dates = [e.startDate, e.endDate].filter(Boolean).map(escapeHtml).join(' – ');
+      const dates = [e.startDate, e.endDate].filter(Boolean).map(escapeHtml).join(' - ');
       const bullets = (e.bullets || [])
         .map((b) => `<li>${escapeHtml(b)}</li>`)
         .join('');

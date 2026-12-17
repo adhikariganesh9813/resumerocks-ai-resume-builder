@@ -171,7 +171,7 @@ async function fromFile({ buffer, originalname }) {
       throw userError('That PDF could not be read. It may be password-protected or damaged.');
     }
     if (String(text || '').trim().length < 80) {
-      throw userError('No text was found in that PDF. It is probably a scanned image — upload the original document instead.', 422);
+      throw userError('No text was found in that PDF. It is probably a scanned image. Upload the original document instead.', 422);
     }
     const isLinkedIn = /linkedin\.com\/in\//i.test(text) && /page \d+ of \d+/i.test(text);
     const result = await fromText(text, isLinkedIn ? 'LinkedIn profile PDF' : 'Resume (PDF)');

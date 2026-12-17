@@ -151,7 +151,7 @@ function buildChildren(resume) {
     children.push(sectionHeading('Professional Experience'));
     resume.experience.forEach((e) => {
       children.push(splitLine(e.company, e.location, { bold: true }, { bold: true }));
-      const dates = [e.startDate, e.endDate].filter(Boolean).join(' – ');
+      const dates = [e.startDate, e.endDate].filter(Boolean).join(' - ');
       children.push(splitLine(e.title, dates, { italics: true }));
       (e.bullets || []).forEach((b) => children.push(bullet(b)));
     });

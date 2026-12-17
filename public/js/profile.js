@@ -495,7 +495,7 @@ async function applyImport(result) {
   setImportStatus(
     saved
       ? `${what} and saved it to your profile. Add anything listed under "Still to fill in" below.`
-      : `${what}. It could not be saved yet — review the form below, then click Save Profile.`,
+      : `${what}. It could not be saved yet. Review the form below, then click Save Profile.`,
     saved ? 'done' : 'error'
   );
 }
@@ -616,21 +616,21 @@ function refreshChecklist(source) {
   document.querySelectorAll('#education-list .entry-card').forEach((card) => {
     const name = fieldValue(card, 'institution');
     if (!name) return;
-    if (!fieldValue(card, 'endDate')) need(`End date — ${name}`, card.querySelector('[data-field="endDate"]'));
+    if (!fieldValue(card, 'endDate')) need(`End date (${name})`, card.querySelector('[data-field="endDate"]'));
   });
   document.querySelectorAll('#experience-list .entry-card').forEach((card) => {
     const name = fieldValue(card, 'company') || fieldValue(card, 'title');
     if (!name) return;
-    if (!getBullets(card).length) need(`Bullet points — ${name}`, card.querySelector('.btn-add-bullet'));
-    if (!fieldValue(card, 'location')) need(`Location — ${name}`, card.querySelector('[data-field="location"]'));
+    if (!getBullets(card).length) need(`Bullet points (${name})`, card.querySelector('.btn-add-bullet'));
+    if (!fieldValue(card, 'location')) need(`Location (${name})`, card.querySelector('[data-field="location"]'));
   });
   document.querySelectorAll('#projects-list .entry-card').forEach((card) => {
     const name = fieldValue(card, 'name');
     if (!name) return;
     if (!getTags(card.querySelector('.tag-input')).length) {
-      need(`Technologies — ${name}`, card.querySelector('.tag-input .tag-entry'));
+      need(`Technologies (${name})`, card.querySelector('.tag-input .tag-entry'));
     }
-    if (!getBullets(card).length) need(`Description — ${name}`, card.querySelector('.btn-add-bullet'));
+    if (!getBullets(card).length) need(`Description (${name})`, card.querySelector('.btn-add-bullet'));
   });
   if (!document.querySelector('#experience-list .entry-card') && !document.querySelector('#projects-list .entry-card')) {
     need('At least one experience or project', document.querySelector('[data-add="experience"]'));
@@ -641,7 +641,7 @@ function refreshChecklist(source) {
   if (source) {
     document.getElementById('checklist-subtitle').textContent =
       source.startsWith('linkedin')
-        ? 'LinkedIn exports leave these out. Add them yourself — click an item to jump to it.'
+        ? 'LinkedIn exports leave these out. Add them yourself. Click an item to jump to it.'
         : 'These were not in the imported file. Click an item to jump to it.';
   }
   card.hidden = items.length === 0;

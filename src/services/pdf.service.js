@@ -335,7 +335,7 @@ function drawResume(doc, resume, s) {
     L.sectionHeading('Professional Experience');
     resume.experience.forEach((e) => {
       L.splitLine(e.company, e.location, { bold: true, rightBold: true });
-      const dates = [e.startDate, e.endDate].filter(Boolean).join(' – ');
+      const dates = [e.startDate, e.endDate].filter(Boolean).join(' - ');
       L.splitLine(e.title, dates, { italic: true });
       (e.bullets || []).forEach((b) => L.bullet(b));
       doc.y += 2 * s.space;

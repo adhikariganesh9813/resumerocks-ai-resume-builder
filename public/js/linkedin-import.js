@@ -97,7 +97,7 @@ const LinkedInImport = (() => {
         <footer class="li-modal-foot">
           <p><strong>Want every skill and project?</strong>
             <a href="${DATA_URL}" target="_blank" rel="noopener">Request your full LinkedIn data &#8599;</a>
-            &mdash; tick <b>Profile</b> or the full archive. LinkedIn emails you a .zip, usually within about 10 minutes. Drop that .zip here too.</p>
+            and tick <b>Profile</b> or the full archive. LinkedIn emails you a .zip, usually within about 10 minutes. Drop that .zip here too.</p>
           <p class="li-why">Why not one click? LinkedIn only shares your name, email and photo with other apps, so this quick download is how your work history gets here.</p>
         </footer>
       </div>`;
@@ -182,7 +182,7 @@ const LinkedInImport = (() => {
       return;
     }
     if (file.size > MAX_BYTES) {
-      setStatus('That file is over 10 MB. LinkedIn\u2019s profile PDF is much smaller \u2014 check you picked the right file.', 'error');
+      setStatus('That file is over 10 MB. LinkedIn\u2019s profile PDF is much smaller, so check you picked the right file.', 'error');
       return;
     }
     $('#li-step-1').classList.add('is-done');
@@ -190,7 +190,7 @@ const LinkedInImport = (() => {
     setStatus(
       /\.zip$/i.test(file.name)
         ? 'Reading your LinkedIn archive...'
-        : 'Filling in your experience, education and skills \u2014 about 15\u201330 seconds.',
+        : 'Filling in your experience, education and skills. This takes about 15 to 30 seconds.',
       'busy'
     );
     try {
