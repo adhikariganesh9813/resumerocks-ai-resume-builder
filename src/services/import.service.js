@@ -30,7 +30,8 @@ function userError(message, status = 400) {
 }
 
 async function pdfText(buffer) {
-  // unpdf is ESM-only; a dynamic import works from CommonJS.
+  // unpdf is ESM-only; a dynamic import works from CommonJS. Pinned to 0.12.x:
+  // newer versions bundle a pdf.js that needs Node 22, and Hostinger runs Node 20.
   const { extractText, getDocumentProxy } = await import('unpdf');
   const pdf = await getDocumentProxy(new Uint8Array(buffer));
   const { text } = await extractText(pdf, { mergePages: true });
