@@ -50,21 +50,30 @@ function createLayout(doc, s) {
     doc.y = y + s.body * 0.5 * s.space;
   };
 
-  // Left text with right-aligned text on the same baseline.
+  // Left text with right-aligned text on the same baseline. Long left text
+  // (a degree or school name) wraps onto more lines, and the next line starts
+  // below all of them; a line that fits is spaced exactly as before.
   const splitLine = (left, right, { bold = false, italic = false, rightBold = false } = {}) => {
-    ensureSpace(s.body + 5);
-    const y = doc.y;
     const w = width();
+    const leftWidth = right ? w * 0.66 : w;
+    const leftFont = bold ? FONT_BOLD : italic ? FONT_ITALIC : FONT;
 
-    doc.font(bold ? FONT_BOLD : italic ? FONT_ITALIC : FONT).fontSize(s.body).fillColor('#000');
-    doc.text(left || '', M, y, { width: w * 0.66, lineBreak: false, ellipsis: true });
+    doc.font(leftFont).fontSize(s.body).fillColor('#000');
+    const oneLine = doc.heightOfString('X', { width: leftWidth, lineGap: s.gap });
+    const leftHeight = left ? doc.heightOfString(left, { width: leftWidth, lineGap: s.gap }) : oneLine;
+    const extra = Math.max(0, leftHeight - oneLine);
+    ensureSpace(s.body + 5 + extra);
+    const y = doc.y;
+
+    doc.font(leftFont).fontSize(s.body);
+    doc.text(left || '', M, y, { width: leftWidth, lineGap: s.gap });
 
     if (right) {
       doc.font(rightBold ? FONT_BOLD : FONT).fontSize(s.body);
       doc.text(right, M + w * 0.66, y, { width: w * 0.34, align: 'right', lineBreak: false });
     }
 
-    doc.y = y + s.body + 2.5 * s.space;
+    doc.y = y + s.body + 2.5 * s.space + extra;
   };
 
   const bullet = (text) => {
