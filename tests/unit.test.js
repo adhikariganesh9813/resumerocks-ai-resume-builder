@@ -381,3 +381,10 @@ test('match score: weighted overall, clamping, labels', () => {
   assert.equal(labelFor(5.5), 'Fair match');
   assert.equal(labelFor(5.4), 'Weak match');
 });
+
+test('gaps never list what the resume or profile shows', () => {
+  const { realGaps } = require('../src/services/generation.service')._internal;
+  const resume = { skills: { categories: [{ name: 'Frameworks/Tools', items: ['MySQL', 'Node.js', 'Git', 'Tableau'] }] } };
+  assert.deepEqual(realGaps(['MySQL', 'Node.js', 'Git', 'AWS', 'Azure', 'Tableau', 'Looker', 'production support'], resume), ['AWS', 'Azure', 'Looker', 'production support']);
+  assert.deepEqual(realGaps(['Go'], { s: 'Google Cloud' }), ['Go']);
+});

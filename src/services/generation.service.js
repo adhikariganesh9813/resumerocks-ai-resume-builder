@@ -394,8 +394,17 @@ function normalizeAiOutput(ai, profile, resumeType) {
           (k) => !toStringArray(ai.keywordsMissing).some((m) => mentions(m, lower(k)))
         )
       : [],
-    keywordsMissing: toStringArray(ai.keywordsMissing),
+    keywordsMissing: realGaps(ai.keywordsMissing, profile, summary, skills, experience, finalProjects, coursework, certifications),
   };
+}
+
+// "Not supported by your profile" must never list something the resume or the
+// profile actually shows (the model sometimes reports MySQL as a gap for a
+// candidate whose skills list MySQL). Applied when generating and when reading
+// older generations back.
+function realGaps(missing, ...sources) {
+  const text = sources.map((s) => JSON.stringify(s || '')).join(' ');
+  return toStringArray(missing).filter((term) => !mentions(text, term.trim()));
 }
 
 // Bookkeeping fields used only for checking; never stored or rendered.
@@ -576,6 +585,8 @@ async function getGeneration(userId, generationId) {
   // Cleaned on the way out too, so resumes saved before the no-long-dash rule
   // are shown and downloaded without them.
   const { coverLetter = null, matchReport = null, ...resume } = noLongDashesDeep(stored);
+  const { keywordsMissing, keywordsUsed, ...shown } = resume;
+  resume.keywordsMissing = realGaps(keywordsMissing, shown);
 
   return {
     id: row.id,
@@ -646,5 +657,5 @@ module.exports = {
   rescoreGeneration,
   RESUME_TYPES,
   // Exported for tests.
-  _internal: { normalizeAiOutput, checkedBullets, inventedNumbers, inventedTech, stripLabel, techTerms, wordSimilarity, inventedTitles, stripSources },
+  _internal: { normalizeAiOutput, checkedBullets, inventedNumbers, inventedTech, stripLabel, techTerms, wordSimilarity, inventedTitles, stripSources, realGaps },
 };
