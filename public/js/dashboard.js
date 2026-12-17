@@ -2,8 +2,8 @@ Auth.requirePage();
 
 document.getElementById('signout-btn').addEventListener('click', Auth.signOut);
 
-const TYPE_KEY = 'afnocv_resume_type';
-const DRAFT_KEY = 'afnocv_jd_draft';
+const TYPE_KEY = 'resumerocks_resume_type';
+const DRAFT_KEY = 'resumerocks_jd_draft';
 const TYPE_LABELS = { basic_match: 'Basic Match', max_match: 'Max Match', natural: 'Natural', ultra_match: 'Ultra Match' };
 
 const jdInput = document.getElementById('job-description');
@@ -152,7 +152,7 @@ async function generate() {
     const result = await api.generate({ jobDescription, resumeType });
     // Kept in this tab so the result page can offer "regenerate in the other mode".
     try {
-      sessionStorage.setItem(`afnocv_jd_${result.id}`, jobDescription);
+      sessionStorage.setItem(`resumerocks_jd_${result.id}`, jobDescription);
     } catch (e) {}
     window.location.href = `/result.html?id=${result.id}`;
   } catch (err) {

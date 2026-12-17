@@ -206,14 +206,14 @@ async function step(name, fn) {
     // Wrong state is rejected.
     const bad = await call('GET', `/api/auth/linkedin/callback?code=good-code&state=nope`, {
       redirect: 'manual',
-      headers: { Cookie: `afnocv_li_state=${stateValue}` },
+      headers: { Cookie: `resumerocks_li_state=${stateValue}` },
     });
     assert.match(bad.headers.get('location'), /auth_error=/);
 
     // Correct state creates the account and pre-fills the profile.
     const ok = await call('GET', `/api/auth/linkedin/callback?code=good-code&state=${stateValue}`, {
       redirect: 'manual',
-      headers: { Cookie: `afnocv_li_state=${stateValue}` },
+      headers: { Cookie: `resumerocks_li_state=${stateValue}` },
     });
     const target = ok.headers.get('location');
     assert.match(target, /^\/auth-callback\.html#token=.+&new=1$/);
@@ -228,7 +228,7 @@ async function step(name, fn) {
     const s = new URL(start.headers.get('location')).searchParams.get('state');
     const again = await call('GET', `/api/auth/linkedin/callback?code=good-code&state=${s}`, {
       redirect: 'manual',
-      headers: { Cookie: `afnocv_li_state=${s}` },
+      headers: { Cookie: `resumerocks_li_state=${s}` },
     });
     assert.doesNotMatch(again.headers.get('location'), /new=1/);
     const users = await query("SELECT id FROM users WHERE email = 'lin@example.com'");
@@ -241,7 +241,7 @@ async function step(name, fn) {
     const s2 = new URL(start2.headers.get('location')).searchParams.get('state');
     const badCode = await call('GET', `/api/auth/linkedin/callback?code=bad&state=${s2}`, {
       redirect: 'manual',
-      headers: { Cookie: `afnocv_li_state=${s2}` },
+      headers: { Cookie: `resumerocks_li_state=${s2}` },
     });
     assert.match(decodeURIComponent(badCode.headers.get('location')), /LinkedIn sign-in failed/);
   });
@@ -259,7 +259,7 @@ async function step(name, fn) {
       const s = new URL(start.headers.get('location')).searchParams.get('state');
       return (await call('GET', `/api/auth/linkedin/callback?code=good-code&state=${s}`, {
         redirect: 'manual',
-        headers: { Cookie: `afnocv_li_state=${s}` },
+        headers: { Cookie: `resumerocks_li_state=${s}` },
       })).headers.get('location');
     };
     const unverified = await signInAs({ sub: 'li-999', email: 'pw@example.com', email_verified: false, name: 'X' });

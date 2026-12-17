@@ -1,4 +1,4 @@
-# Database Design — AFNOCV
+# Database Design — ResumeRocks
 
 MySQL/MariaDB schema, hosted on Hostinger. Source of truth for the actual `CREATE TABLE` statements is [`db/schema.sql`](../db/schema.sql) — this doc explains *why* each table and column exists, for anyone (human or AI) picking up the project cold.
 

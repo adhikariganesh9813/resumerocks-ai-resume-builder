@@ -1,4 +1,4 @@
-# AFNOCV — AI Resume Builder
+# ResumeRocks — AI Resume Builder
 
 **Live demo:** [mediumblue-caterpillar-247731.hostingersite.com](https://mediumblue-caterpillar-247731.hostingersite.com/)
 
@@ -7,7 +7,7 @@ A full-stack web app that turns a candidate's saved profile and a target job des
 I built it to learn core AI-engineering skills hands-on: structured-output prompting, prompt design for controlled rewriting, and guardrails that stop an LLM from inventing facts.
 
 <p align="center">
-  <img src="afnocv-screenshot.webp" alt="AFNOCV landing page: tailor your resume to every job" width="100%"/>
+  <img src="resumerocks-screenshot.webp" alt="ResumeRocks landing page: tailor your resume to every job" width="100%"/>
 </p>
 
 ## Features

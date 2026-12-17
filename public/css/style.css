@@ -1718,3 +1718,38 @@ textarea {
     display: none;
   }
 }
+
+/* Brand icon next to the name */
+.brand,
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand img,
+.brand-mark img {
+  display: block;
+  flex: none;
+}
+
+@media (max-width: 480px) {
+  .brand {
+    font-size: 1rem;
+    gap: 6px;
+  }
+  .brand img {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+@media (max-width: 440px) {
+  .brand-name {
+    display: none;
+  }
+  .brand img {
+    width: 28px;
+    height: 28px;
+  }
+}

@@ -1,7 +1,7 @@
 {
-  "name": "afnocv",
+  "name": "resumerocks",
   "version": "1.0.0",
-  "description": "",
+  "description": "ResumeRocks \u2014 AI resume and cover letter builder",
   "main": "server.js",
   "directories": {
     "doc": "docs"

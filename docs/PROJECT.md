@@ -314,3 +314,4 @@ Verified working: input validation (400s), auth guard (401 for missing/invalid/e
   - **Schema changes apply themselves** at startup (`src/config/migrate.js`, idempotent, non-fatal) — `users.password_hash` nullable and `users.linkedin_sub` for LinkedIn accounts (`db/migrations/002_linkedin_login.sql`).
   - Per-user in-memory rate limits on generate (40/h) and import (15/h).
   - Landing page no longer advertises a match score (not built yet).
+- **2026-12-16** — **Renamed AfnoCV → ResumeRocks** across the UI, page titles, docs and package name, with a new icon (resume page with a launching rocket: `public/favicon.svg`, `apple-touch-icon.png`, `icon-512.png`). Browser storage keys were renamed too, and `api.js` moves values saved under the old `afnocv_*` keys so existing users stay signed in. The GitHub repository and the Hostinger site address keep their old names until changed there.

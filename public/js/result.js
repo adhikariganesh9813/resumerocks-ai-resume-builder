@@ -136,7 +136,7 @@ downloadButtons.forEach((btn) => {
 function offerOtherType(currentType) {
   let jd = null;
   try {
-    jd = sessionStorage.getItem(`afnocv_jd_${generationId}`);
+    jd = sessionStorage.getItem(`resumerocks_jd_${generationId}`);
   } catch (e) {}
   if (!jd) return;
 
@@ -150,7 +150,7 @@ function offerOtherType(currentType) {
     try {
       const result = await api.generate({ jobDescription: jd, resumeType: other });
       try {
-        sessionStorage.setItem(`afnocv_jd_${result.id}`, jd);
+        sessionStorage.setItem(`resumerocks_jd_${result.id}`, jd);
       } catch (e) {}
       window.location.href = `/result.html?id=${result.id}`;
     } catch (err) {

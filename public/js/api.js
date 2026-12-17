@@ -1,4 +1,19 @@
-const TOKEN_KEY = 'afnocv_token';
+const TOKEN_KEY = 'resumerocks_token';
+
+// Renamed from AfnoCV: carry over anything saved under the old keys so nobody
+// is signed out or loses their remembered settings by the rebrand.
+try {
+  [
+    ['afnocv_token', 'resumerocks_token'],
+    ['afnocv_resume_type', 'resumerocks_resume_type'],
+  ].forEach(([oldKey, newKey]) => {
+    const value = localStorage.getItem(oldKey);
+    if (value !== null) {
+      if (localStorage.getItem(newKey) === null) localStorage.setItem(newKey, value);
+      localStorage.removeItem(oldKey);
+    }
+  });
+} catch (e) {}
 
 const Auth = {
   getToken() {

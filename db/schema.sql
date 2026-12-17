@@ -1,4 +1,4 @@
--- AFNOCV — AI Resume Builder
+-- ResumeRocks — AI Resume Builder
 -- MySQL / MariaDB schema (designed for Hostinger-hosted MySQL)
 --
 -- Run this against the empty database Hostinger already provisioned for you

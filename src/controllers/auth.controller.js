@@ -3,7 +3,7 @@ const authService = require('../services/auth.service');
 const linkedin = require('../services/linkedin.service');
 const migrations = require('../config/migrate');
 
-const STATE_COOKIE = 'afnocv_li_state';
+const STATE_COOKIE = 'resumerocks_li_state';
 
 function validateCredentials(email, password) {
   if (!email || !password) {
