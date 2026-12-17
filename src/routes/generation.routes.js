@@ -14,6 +14,7 @@ router.post(
 );
 router.get('/', generationController.list);
 router.get('/:id', generationController.getOne);
+router.delete('/:id', generationController.remove);
 // doc: resume | cover, format: pdf | docx
 router.get('/:id/download/:doc/:format', generationController.download);
 

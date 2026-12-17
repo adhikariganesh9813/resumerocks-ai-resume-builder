@@ -564,6 +564,17 @@ async function getGeneration(userId, generationId) {
   };
 }
 
+// Removes one of the user's own generations. Scoped by user_id, so an id that
+// belongs to someone else behaves exactly like one that does not exist.
+async function deleteGeneration(userId, generationId) {
+  const result = await query('DELETE FROM generations WHERE id = ? AND user_id = ?', [generationId, userId]);
+  if (!result.affectedRows) {
+    const err = new Error('Generated resume not found.');
+    err.status = 404;
+    throw err;
+  }
+}
+
 async function listGenerations(userId) {
   const rows = await query(
     'SELECT id, resume_type, match_score, created_at FROM generations WHERE user_id = ? ORDER BY id DESC LIMIT 20',
@@ -581,6 +592,7 @@ module.exports = {
   generate,
   getGeneration,
   listGenerations,
+  deleteGeneration,
   RESUME_TYPES,
   // Exported for tests.
   _internal: { normalizeAiOutput, checkedBullets, inventedNumbers, inventedTech, stripLabel, techTerms, wordSimilarity, inventedTitles, stripSources },

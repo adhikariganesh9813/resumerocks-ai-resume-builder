@@ -87,4 +87,13 @@ async function download(req, res, next) {
   }
 }
 
-module.exports = { generate, getOne, list, download };
+async function remove(req, res, next) {
+  try {
+    await generationService.deleteGeneration(req.user.userId, req.params.id);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { generate, getOne, list, download, remove };

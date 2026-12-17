@@ -63,21 +63,56 @@ function escapeHtml(value) {
   }
 
   try {
-    const history = await api.listGenerations();
-    if (history.length) {
-      document.getElementById('history-card').hidden = false;
-      document.getElementById('history-list').innerHTML = history
-        .slice(0, 8)
-        .map(
-          (g) => `<li><a href="/result.html?id=${encodeURIComponent(g.id)}">
-            <span class="history-type">${escapeHtml(TYPE_LABELS[g.resumeType] || g.resumeType)}</span>
-            <span class="history-date">${escapeHtml(new Date(g.createdAt).toLocaleString())}</span>
-            <span class="history-open">Open →</span></a></li>`
-        )
-        .join('');
-    }
+    renderHistory(await api.listGenerations());
   } catch (err) {}
 })();
+
+function renderHistory(history) {
+  const card = document.getElementById('history-card');
+  const list = document.getElementById('history-list');
+  card.hidden = history.length === 0;
+  list.innerHTML = history
+    .slice(0, 10)
+    .map(
+      (g) => `<li data-id="${encodeURIComponent(g.id)}">
+        <a href="/result.html?id=${encodeURIComponent(g.id)}">
+          <span class="history-type">${escapeHtml(TYPE_LABELS[g.resumeType] || g.resumeType)}</span>
+          <span class="history-date">${escapeHtml(new Date(g.createdAt).toLocaleString())}</span>
+          <span class="history-open">Open →</span>
+        </a>
+        <button type="button" class="history-delete" aria-label="Delete this application">Delete</button>
+      </li>`
+    )
+    .join('');
+}
+
+// Two-step delete without a browser dialog: the first click arms the button,
+// a second click within 4 seconds deletes.
+document.getElementById('history-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('.history-delete');
+  if (!btn) return;
+  const row = btn.closest('li');
+  if (!btn.classList.contains('is-armed')) {
+    btn.classList.add('is-armed');
+    btn.textContent = 'Click to confirm';
+    setTimeout(() => {
+      btn.classList.remove('is-armed');
+      btn.textContent = 'Delete';
+    }, 4000);
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Deleting...';
+  try {
+    await api.deleteGeneration(decodeURIComponent(row.dataset.id));
+    row.remove();
+    if (!document.querySelector('#history-list li')) document.getElementById('history-card').hidden = true;
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Delete';
+    setNote(err.message, true);
+  }
+});
 
 function setNote(message, isError) {
   generateNote.textContent = message;

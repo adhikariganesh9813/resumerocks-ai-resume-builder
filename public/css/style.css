@@ -1683,3 +1683,38 @@ textarea {
     font-size: 0.85rem;
   }
 }
+
+.history-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-list li a {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-delete {
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  color: var(--color-text-muted);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.history-delete:hover,
+.history-delete.is-armed {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+@media (max-width: 480px) {
+  .history-date {
+    display: none;
+  }
+}

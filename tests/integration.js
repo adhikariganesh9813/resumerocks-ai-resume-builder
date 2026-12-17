@@ -402,6 +402,13 @@ async function step(name, fn) {
     assert.equal(other.status, 404, 'another user cannot read it');
   });
 
+  await step('delete a generation: owner only', async () => {
+    assert.equal((await call('DELETE', `/api/generate/${basicId}`, { token: liToken })).status, 404, 'other user cannot delete');
+    assert.equal((await call('DELETE', `/api/generate/${basicId}`, { token })).status, 204);
+    assert.equal((await call('GET', `/api/generate/${basicId}`, { token })).status, 404);
+    assert.equal((await call('DELETE', `/api/generate/${basicId}`, { token })).status, 404, 'already gone');
+  });
+
   await step('older generations (natural) still readable', async () => {
     const r = await query("SELECT id FROM profiles WHERE user_id = (SELECT id FROM users WHERE email='pw@example.com')");
     const ins = await query("INSERT INTO generations (user_id, profile_id, resume_type, generated_json) VALUES ((SELECT id FROM users WHERE email='pw@example.com'), ?, 'natural', ?)", [r[0].id, JSON.stringify({ personalInfo: { fullName: 'Jane Doe' }, summary: 's', skills: { categories: [] }, education: [], certifications: [], coursework: [], experience: [], projects: [], languages: [] })]);

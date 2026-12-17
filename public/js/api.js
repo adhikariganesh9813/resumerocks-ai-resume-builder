@@ -58,6 +58,7 @@ const api = {
     apiRequest('/api/generate', { method: 'POST', body: JSON.stringify(payload) }),
   getGeneration: (id) => apiRequest(`/api/generate/${id}`),
   listGenerations: () => apiRequest('/api/generate'),
+  deleteGeneration: (id) => apiRequest(`/api/generate/${id}`, { method: 'DELETE' }),
   providers: () => apiRequest('/api/auth/providers'),
   // Pass a File (PDF, DOCX, LinkedIn ZIP) or a string of pasted text.
   importProfile: (fileOrText) => {
