@@ -13,7 +13,16 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
 app.use(express.json({ limit: '1mb' }));
-app.use(express.static(path.join(__dirname, '..', 'public')));
+// HTML must be revalidated on every visit (a cheap 304 when unchanged), or
+// browsers keep serving an old page — with old ?v= asset links — after a
+// deploy. Versioned CSS/JS can be cached normally.
+app.use(
+  express.static(path.join(__dirname, '..', 'public'), {
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+    },
+  })
+);
 
 app.use('/api', healthRoutes);
 app.use('/api/auth', authRoutes);
