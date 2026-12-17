@@ -4,18 +4,17 @@ const deepseek = require('./deepseek.service');
 const resumePrompt = require('../prompts/resume.prompt');
 const coverLetterPrompt = require('../prompts/coverLetter.prompt');
 
-// Three levels, not four. "ultra_match" was folded into max_match, which is now
-// the strongest alignment available. The database enum still lists ultra_match so
-// that generations created before the change remain readable; it is simply no
-// longer an accepted input.
-const RESUME_TYPES = ['natural', 'basic_match', 'max_match'];
+// Two types (2026-12-16). "natural" and "ultra_match" are retired as inputs; the
+// database enum still lists them so older generations remain readable.
+//   basic_match — polish: grammar, tense, strong openings. Same content and order.
+//   max_match   — aggressive tailoring: rebuilt bullets, re-ranked and trimmed,
+//                 skills/projects/coursework selected and ordered for the job.
+const RESUME_TYPES = ['basic_match', 'max_match'];
 
-// Higher sampling at the upper levels: rebuilding a sentence from scratch needs
-// more latitude to find new phrasing than tightening one does. Still well below
-// the range where invented facts start appearing.
+// Polishing is close to a copy task and wants little randomness; rebuilding a
+// sentence around a posting needs room to find new phrasing.
 const RESUME_TYPE_TEMPERATURE = {
-  natural: 0,
-  basic_match: 0.5,
+  basic_match: 0.2,
   max_match: 0.7,
 };
 const SKILL_CATEGORIES = ['Programming Languages', 'Frameworks/Tools'];
@@ -30,17 +29,18 @@ function toStringArray(value) {
   return Array.isArray(value) ? value.filter((v) => typeof v === 'string' && v.trim()) : [];
 }
 
+function words(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(' ')
+    .filter(Boolean);
+}
+
 // Fraction of words two passages share, ignoring case and punctuation.
 // 1 means the same words in the same quantities, 0 means nothing in common.
 // Deliberately crude: it only has to tell "reworded" from "barely touched".
 function wordSimilarity(a, b) {
-  const words = (text) =>
-    String(text || '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
-      .split(' ')
-      .filter(Boolean);
-
   const left = words(a);
   const right = words(b);
   if (!left.length || !right.length) return 0;
@@ -58,6 +58,17 @@ function wordSimilarity(a, b) {
   });
 
   return shared / Math.max(left.length, right.length);
+}
+
+// Numbers in the rewritten text that the source never stated ("cut costs by
+// 40%" when the original gave no figure). The prompt forbids this; this check
+// is what actually guarantees it.
+function inventedNumbers(text, source) {
+  // "500,000" and "500000" are the same number; thousands separators are dropped.
+  const numbersIn = (value) =>
+    (String(value || '').match(/\d+(?:[.,]\d+)*/g) || []).map((n) => n.replace(/,(?=\d{3}\b)/g, ''));
+  const allowed = new Set(numbersIn(source));
+  return numbersIn(text).filter((n) => !allowed.has(n));
 }
 
 // Role nouns a summary uses to state what the candidate *is*. "engineering" and
@@ -112,46 +123,103 @@ function inventedTitles(summary, profile) {
   return [...found];
 }
 
-// Counts bullets that came back byte-identical to the profile.
-//
-// Compared bullet by bullet rather than array against array: the model often
-// rewrites some bullets and leaves others alone, and a whole-array comparison
-// calls that "changed" — which let a resume through with its first, most visible
-// bullet untouched. Project bullets count too, and are matched by project name
-// because irrelevant projects may have been dropped.
+// How many rewritable items came back barely changed in Max Match, where every
+// one is supposed to be rebuilt. Bullets are compared with the original bullet
+// they claim to come from, so re-ranking does not hide an untouched bullet.
 function countUnchangedBullets(resume, profile) {
   let unchanged = 0;
   let total = 0;
 
-  // The summary counts as a rewritable item. It sits at the top of the page and
-  // is the first thing a reader compares between two resumes, so leaving it as
-  // the profile's own paragraph makes every tailoring level look identical even
-  // when the bullets underneath were rewritten properly.
-  //
-  // Judged by similarity rather than equality: an observed run changed "with a
-  // focus on" to "focusing on" and nothing else, which passes an equality test
-  // while reading as the same paragraph to anyone comparing two resumes.
   if ((profile.summary || '').trim()) {
     total += 1;
-    if (wordSimilarity(resume.summary, profile.summary) >= 0.85) unchanged += 1;
+    if (wordSimilarity(resume.summary, profile.summary) >= 0.8) unchanged += 1;
   }
 
-  const compare = (generatedEntry, profileEntry) => {
-    (profileEntry.bullets || []).forEach((original, i) => {
+  const check = (generatedEntry, profileEntry) => {
+    (generatedEntry.bullets || []).forEach((text, i) => {
+      const from = (generatedEntry.sources || [])[i];
+      const original = (profileEntry.bullets || [])[from];
+      if (original == null) return;
       total += 1;
-      const produced = generatedEntry && (generatedEntry.bullets || [])[i];
-      if (produced === original) unchanged += 1;
+      if (wordSimilarity(text, original) >= 0.8) unchanged += 1;
     });
   };
 
-  (profile.experience || []).forEach((entry, i) => compare((resume.experience || [])[i], entry));
-
-  (resume.projects || []).forEach((generated) => {
-    const original = (profile.projects || []).find((p) => p.name === generated.name);
-    if (original) compare(generated, original);
-  });
+  (resume.experience || []).forEach((entry, i) => check(entry, profile.experience[i] || {}));
+  (resume.projects || []).forEach((entry) => check(entry, profile.projects[entry.sourceIndex] || {}));
 
   return { unchanged, total };
+}
+
+function asInt(value) {
+  const n = Number(value);
+  return Number.isInteger(n) ? n : null;
+}
+
+// Finds the model's entry for profile item `i`: by its "index" field first,
+// then by name, then by position. Each model entry is used at most once.
+function matcher(aiList, nameKey) {
+  const list = Array.isArray(aiList) ? aiList.filter((e) => e && typeof e === 'object') : [];
+  const used = new Set();
+  return (i, original) => {
+    let pick = list.findIndex((e, k) => !used.has(k) && asInt(e.index) === i);
+    if (pick < 0 && nameKey && original[nameKey]) {
+      pick = list.findIndex(
+        (e, k) =>
+          !used.has(k) &&
+          typeof e[nameKey] === 'string' &&
+          e[nameKey].trim().toLowerCase() === String(original[nameKey]).trim().toLowerCase()
+      );
+    }
+    if (pick < 0 && list[i] && !used.has(i) && list[i].index == null) pick = i;
+    if (pick < 0) return null;
+    used.add(pick);
+    return list[pick];
+  };
+}
+
+// Turns the model's bullets for one role or project into checked text.
+//
+// Each bullet must name the original it was written from ("from"), and each
+// original can be used once — so a bullet can never migrate between roles or be
+// duplicated. A rewrite that introduces a number the original never stated is
+// replaced by the original: a less tailored bullet beats an invented metric.
+//
+//   basic_match: one output per original, original order. A rewrite that drifts
+//                far from the original (it is meant to be a copy-edit) falls
+//                back to the original wording.
+//   max_match:   model's order (most relevant first). Up to half may be cut,
+//                keeping at least two when there were two or more.
+function checkedBullets(aiBullets, originals, resumeType) {
+  const list = Array.isArray(aiBullets) ? aiBullets : [];
+  const byOriginal = new Map();
+  const order = [];
+
+  list.forEach((item, position) => {
+    const text = typeof item === 'string' ? item : item && typeof item.text === 'string' ? item.text : '';
+    const from = typeof item === 'string' ? position : asInt(item && item.from);
+    if (!text.trim() || from == null || from < 0 || from >= originals.length || byOriginal.has(from)) return;
+
+    const original = originals[from];
+    let clean = text.trim();
+    if (inventedNumbers(clean, original).length) clean = original;
+    if (resumeType === 'basic_match' && words(original).length >= 6 && wordSimilarity(clean, original) < 0.3) {
+      clean = original;
+    }
+    byOriginal.set(from, clean);
+    order.push(from);
+  });
+
+  if (resumeType === 'basic_match') {
+    return originals.map((original, i) => ({ text: byOriginal.get(i) || original, from: i }));
+  }
+
+  const minimum = originals.length >= 2 ? Math.max(2, Math.ceil(originals.length / 2)) : originals.length;
+  const result = order.map((from) => ({ text: byOriginal.get(from), from }));
+  for (let i = 0; result.length < minimum && i < originals.length; i += 1) {
+    if (!byOriginal.has(i)) result.push({ text: originals[i], from: i });
+  }
+  return result;
 }
 
 // The model can return valid JSON that still doesn't match our schema, so every
@@ -164,90 +232,98 @@ function normalizeAiOutput(ai, profile, resumeType) {
     throw err;
   }
 
-  // The model may reorder skills for relevance, but may not introduce one the
-  // candidate never listed — that would claim experience they don't have.
-  // Matching is done across both categories, since it may also recategorise.
-  const profileSkills = (profile.skills.categories || []).flatMap((c) => c.items || []);
-  const isRealSkill = (item) => profileSkills.some((p) => p.toLowerCase() === item.toLowerCase());
+  const isMax = resumeType === 'max_match';
+  const lower = (v) => String(v).trim().toLowerCase();
 
-  const chosen = (ai.skills && Array.isArray(ai.skills.categories) ? ai.skills.categories : [])
-    .filter((c) => c && SKILL_CATEGORIES.includes(c.name))
-    .map((c) => ({ name: c.name, items: toStringArray(c.items).filter(isRealSkill) }));
-
-  // The model selects which skills are worth showing; the profile decides the
-  // order. Re-sorting here means its selection can never double as reordering.
+  // Skills: only ones the profile lists can appear. Basic keeps the profile's
+  // list untouched; Max takes the model's selection AND order (posting's
+  // priorities first), which is a large part of what makes it read as tailored.
+  const aiCategories = ai.skills && Array.isArray(ai.skills.categories) ? ai.skills.categories : [];
   const skills = {
     categories: SKILL_CATEGORIES.map((name) => {
       const fromProfile = (profile.skills.categories || []).find((c) => c.name === name);
       const profileItems = fromProfile ? fromProfile.items : [];
-      const fromAi = chosen.find((c) => c.name === name);
-      if (!fromAi || !fromAi.items.length) return { name, items: profileItems };
+      if (!isMax) return { name, items: profileItems };
 
-      const keep = new Set(fromAi.items.map((i) => i.toLowerCase()));
-      const items = profileItems.filter((i) => keep.has(i.toLowerCase()));
+      // The model may move a skill between categories; it is put back where the
+      // profile filed it, so categories never change.
+      const allChosen = aiCategories.flatMap((c) => toStringArray(c && c.items));
+      const seen = new Set();
+      const items = [];
+      allChosen.forEach((item) => {
+        const real = profileItems.find((p) => lower(p) === lower(item));
+        if (real && !seen.has(lower(real))) {
+          seen.add(lower(real));
+          items.push(real);
+        }
+      });
       return { name, items: items.length ? items : profileItems };
     }),
   };
 
-  // Same treatment for coursework: filter to what the model kept, in profile order.
-  const courseworkKeep = new Set(toStringArray(ai.coursework).map((c) => c.toLowerCase()));
-  const coursework = courseworkKeep.size
-    ? (profile.coursework || []).filter((c) => courseworkKeep.has(c.toLowerCase()))
-    : profile.coursework || [];
+  const pickNamed = (aiList, profileList, key) => {
+    if (!isMax || !Array.isArray(aiList)) return profileList || [];
+    const keep = new Set(toStringArray(aiList).map(lower));
+    return (profileList || []).filter((item) => keep.has(lower(key ? item[key] || '' : item)));
+  };
 
-  // Certifications likewise: the model picks which are worth the space, but the
-  // rows themselves come from the profile, so a name or issuer can never be
-  // altered or invented. An empty selection is honoured — a certification with no
-  // bearing on the job is worth dropping — unless the model returned nothing at
-  // all, which is treated as "no opinion" rather than "remove them".
-  const certKeep = new Set(toStringArray(ai.certifications).map((c) => c.toLowerCase()));
-  const certifications = Array.isArray(ai.certifications)
-    ? (profile.certifications || []).filter((c) => certKeep.has((c.name || '').toLowerCase()))
-    : profile.certifications || [];
+  const coursework = pickNamed(ai.coursework, profile.coursework);
+  const certifications = pickNamed(ai.certifications, profile.certifications, 'name');
 
-  // Experience and projects are matched back to the profile by position so the
-  // AI cannot add, drop, or reattribute a role — only its bullets are taken.
-  // At "natural" the contract is that wording is untouched, so the profile's own
-  // bullets are used directly. Enforcing it here rather than asking the model to
-  // copy makes the level exact instead of merely likely.
-  const keepOriginalWording = resumeType === 'natural';
-
+  // Experience: every role, in profile order, with company/title/dates copied
+  // from the profile. Only the bullets come from the model.
+  const findRole = matcher(ai.experience, 'company');
   const experience = profile.experience.map((original, i) => {
-    if (keepOriginalWording) return { ...original };
-    const generated = Array.isArray(ai.experience) ? ai.experience[i] : null;
-    const bullets = generated ? toStringArray(generated.bullets) : [];
-    return { ...original, bullets: bullets.length ? bullets : original.bullets };
+    const generated = findRole(i, original);
+    const bullets = checkedBullets(generated && generated.bullets, original.bullets || [], resumeType);
+    return { ...original, bullets: bullets.map((b) => b.text), sources: bullets.map((b) => b.from) };
   });
 
-  const projects = profile.projects
-    .map((original, i) => {
-      const generated = Array.isArray(ai.projects) ? ai.projects[i] : null;
-      const bullets = keepOriginalWording ? [] : generated ? toStringArray(generated.bullets) : [];
-      // Only technologies the profile already lists are allowed through.
-      const techFromAi = generated ? toStringArray(generated.technologies) : [];
-      const allowed = techFromAi.filter((t) =>
-        original.technologies.some((o) => o.toLowerCase() === t.toLowerCase())
-      );
-      return {
-        ...original,
-        technologies: allowed.length ? allowed : original.technologies,
-        bullets: bullets.length ? bullets : original.bullets,
-        // Missing flag means keep it: dropping content needs a deliberate signal.
-        include: !generated || generated.include !== false,
-      };
-    })
-    .filter((p) => p.include)
-    .map(({ include, ...project }) => project);
+  // Projects: Basic keeps all in profile order; Max follows the model's order
+  // and include flags.
+  const findProject = matcher(ai.projects, 'name');
+  const aiProjectOrder = [];
+  let projects = profile.projects.map((original, i) => {
+    const generated = findProject(i, original);
+    const techFromAi = generated ? toStringArray(generated.technologies) : [];
+    const allowed = [];
+    techFromAi.forEach((t) => {
+      const real = (original.technologies || []).find((o) => lower(o) === lower(t));
+      if (real && !allowed.includes(real)) allowed.push(real);
+    });
+    const bullets = checkedBullets(generated && generated.bullets, original.bullets || [], resumeType);
+    if (generated && Array.isArray(ai.projects)) aiProjectOrder[i] = ai.projects.indexOf(generated);
+    return {
+      ...original,
+      technologies: isMax && allowed.length ? allowed : original.technologies,
+      bullets: bullets.map((b) => b.text),
+      sources: bullets.map((b) => b.from),
+      sourceIndex: i,
+      include: !isMax || !generated || generated.include !== false,
+    };
+  });
 
-  // Never return an empty projects section just because the model rejected
-  // everything — fall back to what the profile had.
-  const finalProjects = projects.length ? projects : profile.projects;
+  if (isMax) {
+    const rank = (p) => (aiProjectOrder[p.sourceIndex] == null ? 1e6 + p.sourceIndex : aiProjectOrder[p.sourceIndex]);
+    projects = projects.slice().sort((a, b) => rank(a) - rank(b));
+  }
+  let finalProjects = projects.filter((p) => p.include);
+  // Never an empty projects section just because the model rejected everything.
+  if (!finalProjects.length && projects.length) finalProjects = [projects[0]];
+  finalProjects = finalProjects.map(({ include, ...project }) => project);
+
+  // Summary: Basic must stay recognisably the candidate's paragraph.
+  let summary = typeof ai.summary === 'string' && ai.summary.trim() ? ai.summary.trim() : profile.summary;
+  // Small numbers are allowed in the summary: "2+ years" is commonly worked out
+  // from dates rather than stated. Anything larger must exist in the profile.
+  if (inventedNumbers(summary, JSON.stringify(profile)).some((n) => Number(n) > 15)) summary = profile.summary;
+  if (!isMax && profile.summary && wordSimilarity(summary, profile.summary) < 0.4) summary = profile.summary;
 
   return {
-    // personalInfo, education, certifications, coursework and languages are
-    // taken straight from the profile — the AI never sees or supplies them.
+    // personalInfo, education and languages come straight from the profile —
+    // the AI never sees or supplies them.
     personalInfo: profile.personalInfo,
-    summary: typeof ai.summary === 'string' && ai.summary.trim() ? ai.summary.trim() : profile.summary,
+    summary,
     skills,
     education: profile.education,
     certifications,
@@ -255,9 +331,15 @@ function normalizeAiOutput(ai, profile, resumeType) {
     experience,
     projects: finalProjects,
     languages: profile.languages,
-    keywordsUsed: toStringArray(ai.keywordsUsed),
+    keywordsUsed: isMax ? toStringArray(ai.keywordsUsed) : [],
     keywordsMissing: toStringArray(ai.keywordsMissing),
   };
+}
+
+// Bookkeeping fields used only for checking; never stored or rendered.
+function stripSources(resume) {
+  const strip = ({ sources, sourceIndex, ...rest }) => rest;
+  return { ...resume, experience: resume.experience.map(strip), projects: resume.projects.map(strip) };
 }
 
 // The letter is mostly free text, so there is less to enforce structurally than
@@ -302,129 +384,92 @@ async function generate(userId, { jobDescription, resumeType }) {
     badRequest('Add at least one experience or project on the profile page first.');
   }
 
-  // Sequential, not parallel: the letter is written from the FINISHED resume, so
-  // it argues for the document the employer will actually read and never raises
-  // material that was trimmed out of it. Costs roughly double the wall-clock time
-  // of running both at once, which is the price of the two staying consistent.
   const askForResume = (extraInstruction, temperatureBoost = 0) =>
     deepseek.chatJson({
       system: resumePrompt.buildSystemPrompt(resumeType),
       user: resumePrompt.buildUserPrompt({ profile, jobDescription: jd, resumeType, extraInstruction }),
-      // Sampling follows the level: "natural" is a copying task and wants none,
-      // while heavier rewriting needs enough latitude to find new phrasing. All
-      // stay well below the range where invented facts start appearing.
-      temperature: Math.min(RESUME_TYPE_TEMPERATURE[resumeType] + temperatureBoost, 0.8),
+      temperature: Math.min(RESUME_TYPE_TEMPERATURE[resumeType] + temperatureBoost, 0.9),
     });
 
-  let resumeResponse = await askForResume();
-  let resume = normalizeAiOutput(resumeResponse.json, profile, resumeType);
-
-  // Levels above "natural" promise rewritten wording, but the model sometimes
-  // plays safe and echoes the profile back — the stricter the anti-fabrication
-  // rules, the likelier that is. Up to two retries, each with the failure named
-  // directly and a higher temperature: repeating the same request at the same
-  // temperature risks landing on the same "safe copy" response again, since that
-  // response is what the model considers safest at that setting.
-  // The best attempt is kept, not the most recent one. Each retry raises the
-  // temperature, which makes a later attempt genuinely capable of being worse
-  // than an earlier one — an observed run went 7/7 unchanged, then 2/7, then
-  // back to 4/7, and shipping "last" would have thrown away the good middle
-  // result. Tracking the minimum means retrying can only ever help.
   const scoreOf = (candidate) => ({
     resume: candidate,
     ...countUnchangedBullets(candidate, profile),
     titles: inventedTitles(candidate.summary, profile),
   });
 
-  let best = scoreOf(resume);
+  // Max Match promises a rebuilt resume; Basic promises a polished one. Either
+  // can fail by inventing a job title, and Max can also fail by playing safe and
+  // echoing the profile back. Each is worth up to two more attempts, keeping the
+  // best result seen rather than the last one, so retrying can only help.
+  const needsRetry = (s) =>
+    s.titles.length > 0 || (resumeType === 'max_match' && s.total > 0 && s.unchanged / s.total > 0.25);
 
-  for (
-    let attempt = 1;
-    attempt <= 2 && resumeType !== 'natural' && (best.unchanged > 0 || best.titles.length);
-    attempt += 1
-  ) {
-    if (best.titles.length) {
-      console.warn(
-        `Generation: ${resumeType} claimed a title the candidate does not hold (${best.titles.join(', ')}); retrying (attempt ${attempt}).`
+  let resumeResponse = await askForResume();
+  let best = scoreOf(normalizeAiOutput(resumeResponse.json, profile, resumeType));
+  const usages = [resumeResponse.usage];
+
+  for (let attempt = 1; attempt <= 2 && needsRetry(best); attempt += 1) {
+    console.warn(
+      `Generation: ${resumeType} attempt ${attempt} retry — unchanged ${best.unchanged}/${best.total}, ` +
+        `invented titles: ${best.titles.join(', ') || 'none'}.`
+    );
+
+    const problems = [];
+    if (resumeType === 'max_match' && best.unchanged) {
+      problems.push(
+        `${best.unchanged} of ${best.total} items (summary and bullets) came back almost identical to the ` +
+          'original. This is MAX MATCH: rebuild every one around the posting — new opening, posting ' +
+          'keywords first, different clause order — keeping every fact.'
       );
-    } else {
-      console.warn(
-        `Generation: ${resumeType} left ${best.unchanged}/${best.total} bullets unchanged; retrying (attempt ${attempt}).`
+    }
+    if (best.titles.length) {
+      problems.push(
+        `You gave the candidate a job title they do not hold: ${best.titles.join(', ')}. Use only the ` +
+          'titles under JOB TITLES, or describe the work without naming a role.'
       );
     }
 
-    resumeResponse = await askForResume(
-      `YOUR PREVIOUS ATTEMPT FAILED: ${best.unchanged} of ${best.total} bullets came back word for word ` +
-        'identical to the candidate\'s original text. That is only correct at level 1, and this ' +
-        'is not level 1. Rewrite EVERY item — the professional summary and every experience ' +
-        'and project bullet — so that not one of them matches the original wording. The summary ' +
-        'in particular must be re-angled toward this posting, not repeated from the profile. ' +
-        'Keep every fact exactly as given; change only how it is worded. Rewriting is not fabricating. ' +
-        'If a bullet already reads well, rewrite it anyway — "it was already good" is not a valid ' +
-        'reason to return it unchanged at this level.' +
-        (best.titles.length
-          ? ` YOU ALSO GAVE THE CANDIDATE A JOB TITLE THEY DO NOT HOLD: ${best.titles.join(', ')}. ` +
-            'Use only the titles listed under JOB TITLES, or describe the work without naming a role. ' +
-            'Never relabel the person to suit the posting.'
-          : ''),
-      attempt * 0.2
-    );
-
+    resumeResponse = await askForResume(`YOUR PREVIOUS ATTEMPT FAILED. ${problems.join(' ')}`, attempt * 0.1);
+    usages.push(resumeResponse.usage);
     const score = scoreOf(normalizeAiOutput(resumeResponse.json, profile, resumeType));
 
-    // A fabricated title outranks leftover wording: a resume that reads a little
-    // close to the original is a weak result, one that misstates the candidate's
-    // role is a wrong one.
+    // A fabricated title outranks leftover wording: a resume that reads close
+    // to the original is a weak result, one that misstates the role is wrong.
     const better =
       best.titles.length && !score.titles.length
         ? true
         : !best.titles.length && score.titles.length
           ? false
           : score.unchanged < best.unchanged;
-
     if (better) best = score;
   }
 
-  // Last resort: if every attempt invented a title, fall back to the profile's own
-  // summary. Less tailored, but it never misrepresents who the candidate is.
+  // Last resort: never ship a summary that misstates who the candidate is.
   if (best.titles.length) {
-    console.warn(
-      `Generation: ${resumeType} kept claiming ${best.titles.join(', ')}; falling back to the profile summary.`
-    );
+    console.warn(`Generation: ${resumeType} kept claiming ${best.titles.join(', ')}; using the profile summary.`);
     best = { ...best, resume: { ...best.resume, summary: profile.summary }, titles: [] };
   }
 
-  resume = best.resume;
-
-  if (resumeType !== 'natural' && best.unchanged > 0) {
-    // Retries exhausted. The resume is still valid and factual, just less
-    // tailored than asked for, so it ships rather than failing the request.
-    console.warn(
-      `Generation: ${resumeType} still has ${best.unchanged}/${best.total} original bullets after retries.`
-    );
-  }
+  const resume = stripSources(best.resume);
 
   const letterResponse = await deepseek.chatJson({
     system: coverLetterPrompt.SYSTEM_PROMPT,
     user: coverLetterPrompt.buildUserPrompt({ resume, jobDescription: jd, resumeType }),
-    // Slightly higher than the resume: prose reads badly when it is too rigid,
-    // and the factual claims here are constrained by the prompt rather than by
-    // structure, so the extra latitude affects wording rather than content.
-    temperature: 0.5,
+    temperature: resumeType === 'max_match' ? 0.6 : 0.4,
   });
+  usages.push(letterResponse.usage);
 
   const coverLetter = normalizeCoverLetter(letterResponse.json, profile);
 
   // Both documents live in generated_json: they are produced together, replaced
-  // wholesale on each run, and never queried field by field — the same reasoning
-  // that kept the resume out of normalised tables. No schema change needed.
+  // wholesale on each run, and never queried field by field.
   const result = await query(
     `INSERT INTO generations (user_id, profile_id, resume_type, generated_json)
      VALUES (?, (SELECT id FROM profiles WHERE user_id = ?), ?, ?)`,
     [userId, userId, resumeType, JSON.stringify({ ...resume, coverLetter })]
   );
 
-  const tokens = [resumeResponse.usage, letterResponse.usage]
+  const tokens = usages
     .filter(Boolean)
     .reduce((sum, u) => sum + (u.prompt_tokens || 0) + (u.completion_tokens || 0), 0);
   if (tokens) console.log(`Generation ${result.insertId}: ${tokens} tokens total`);
@@ -477,4 +522,11 @@ async function listGenerations(userId) {
   }));
 }
 
-module.exports = { generate, getGeneration, listGenerations, RESUME_TYPES };
+module.exports = {
+  generate,
+  getGeneration,
+  listGenerations,
+  RESUME_TYPES,
+  // Exported for tests.
+  _internal: { normalizeAiOutput, checkedBullets, inventedNumbers, wordSimilarity, inventedTitles, stripSources },
+};

@@ -281,21 +281,78 @@ function setStatus(message, isError) {
   status.classList.toggle('is-error', Boolean(isError));
 }
 
+// What was last saved (or loaded). Compared with the form to detect unsaved edits.
+let savedSnapshot = null;
+const snapshot = () => JSON.stringify(serializeForm());
+const isDirty = () => savedSnapshot !== null && snapshot() !== savedSnapshot;
+
 const saveBtn = document.getElementById('save-btn');
 
-saveBtn.addEventListener('click', async () => {
+async function save() {
   saveBtn.disabled = true;
   setStatus('Saving...');
   try {
-    await api.saveProfile(serializeForm());
+    const saved = await api.saveProfile(serializeForm());
+    // The server drops empty entries and trims values; show exactly what was stored.
+    clearForm();
+    populateForm(saved);
+    if (!saved.education.length && !saved.experience.length) addBlankStarterEntries();
+    savedSnapshot = snapshot();
+    refreshChecklist();
     setStatus('Saved');
-    setTimeout(() => setStatus(''), 3000);
+    setTimeout(() => {
+      if (!isDirty()) setStatus('');
+    }, 3000);
   } catch (err) {
     setStatus(err.message, true);
   } finally {
     saveBtn.disabled = false;
   }
+}
+
+saveBtn.addEventListener('click', save);
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    save();
+  }
 });
+
+window.addEventListener('beforeunload', (e) => {
+  if (isDirty()) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+// Cheap enough to recompute on every edit; debounced so typing stays smooth.
+let changeTimer = null;
+document.addEventListener('input', () => {
+  clearTimeout(changeTimer);
+  changeTimer = setTimeout(() => {
+    refreshChecklist();
+    if (isDirty()) setStatus('Unsaved changes');
+  }, 400);
+});
+document.addEventListener('click', (e) => {
+  if (e.target.closest('.btn-remove, .btn-remove-bullet, .tag button, .btn-add, .btn-add-bullet')) {
+    setTimeout(() => {
+      refreshChecklist();
+      if (isDirty()) setStatus('Unsaved changes');
+    }, 0);
+  }
+});
+
+function clearForm() {
+  ['fullName', 'email', 'phone', 'location', 'linkedin', 'github', 'summary'].forEach((id) => {
+    document.getElementById(id).value = '';
+  });
+  ['skills-programming', 'skills-frameworks', 'coursework'].forEach((id) => setTags(document.getElementById(id), []));
+  Object.values(CONTAINER_ID).forEach((id) => {
+    document.getElementById(id).innerHTML = '';
+  });
+}
 
 function addBlankStarterEntries() {
   addEntry('education-list', 'education-template');
@@ -304,25 +361,287 @@ function addBlankStarterEntries() {
   addEntry('languages-list', 'language-template');
 }
 
-(async () => {
-  try {
-    const profile = await api.getProfile();
-    const hasContent =
-      profile.personalInfo.fullName ||
+// ---------- Import ----------
+
+const lower = (v) => String(v || '').trim().toLowerCase();
+
+function hasContent(profile) {
+  return Boolean(
+    profile.personalInfo.fullName ||
+      profile.summary ||
       profile.experience.length ||
       profile.education.length ||
-      profile.projects.length;
+      profile.projects.length ||
+      profile.skills.categories.some((c) => c.items.length)
+  );
+}
 
-    if (hasContent) {
-      populateForm(profile);
+// Entries the form holds but the user never filled in (blank starter cards).
+function withoutEmpty(profile) {
+  const filled = (entry) =>
+    Object.entries(entry).some(([key, v]) => key !== 'completed' && (Array.isArray(v) ? v.length : v));
+  return {
+    ...profile,
+    education: profile.education.filter(filled),
+    certifications: profile.certifications.filter(filled),
+    experience: profile.experience.filter(filled),
+    projects: profile.projects.filter(filled),
+    languages: profile.languages.filter(filled),
+  };
+}
+
+function unionTags(a, b) {
+  const seen = new Set(a.map(lower));
+  return a.concat(b.filter((t) => !seen.has(lower(t)) && seen.add(lower(t))));
+}
+
+// Adds entries from `incoming` that `current` lacks. An entry already present
+// keeps the user's version, with only its empty fields filled from the import.
+function mergeList(current, incoming, keyOf) {
+  const result = current.map((entry) => ({ ...entry }));
+  incoming.forEach((entry) => {
+    const existing = result.find((r) => keyOf(r) && keyOf(r) === keyOf(entry));
+    if (!existing) {
+      result.push(entry);
+      return;
+    }
+    Object.keys(entry).forEach((k) => {
+      const empty = Array.isArray(existing[k]) ? !existing[k].length : !existing[k];
+      if (empty) existing[k] = entry[k];
+    });
+  });
+  return result;
+}
+
+function mergeProfiles(current, incoming, mode) {
+  const personalInfo = {};
+  Object.keys(current.personalInfo).forEach((k) => {
+    personalInfo[k] =
+      mode === 'replace'
+        ? incoming.personalInfo[k] || current.personalInfo[k]
+        : current.personalInfo[k] || incoming.personalInfo[k];
+  });
+
+  if (mode === 'replace') {
+    return { ...incoming, personalInfo, summary: incoming.summary || current.summary };
+  }
+
+  const category = (p, name) => (p.skills.categories.find((c) => c.name === name) || { items: [] }).items;
+  return {
+    personalInfo,
+    summary: current.summary || incoming.summary,
+    skills: {
+      categories: ['Programming Languages', 'Frameworks/Tools'].map((name) => ({
+        name,
+        items: unionTags(category(current, name), category(incoming, name)),
+      })),
+    },
+    education: mergeList(current.education, incoming.education, (e) => lower(e.institution) + '|' + lower(e.degree)),
+    certifications: mergeList(current.certifications, incoming.certifications, (c) => lower(c.name)),
+    coursework: unionTags(current.coursework, incoming.coursework),
+    experience: mergeList(current.experience, incoming.experience, (e) => lower(e.company) + '|' + lower(e.title)),
+    projects: mergeList(current.projects, incoming.projects, (p) => lower(p.name)),
+    languages: mergeList(current.languages, incoming.languages, (l) => lower(l.name)),
+  };
+}
+
+const SOURCE_LABELS = {
+  linkedin_pdf: 'your LinkedIn profile PDF',
+  linkedin_zip: 'your LinkedIn data archive',
+  resume_pdf: 'your resume',
+  resume_docx: 'your resume',
+  text: 'the pasted text',
+};
+
+const importStatus = document.getElementById('import-status');
+function setImportStatus(message, kind) {
+  importStatus.textContent = message;
+  importStatus.className = `import-status${kind ? ` is-${kind}` : ''}`;
+}
+
+function describeCounts(c) {
+  const parts = [
+    [c.experience, 'role'],
+    [c.education, 'school'],
+    [c.projects, 'project'],
+    [c.skills, 'skill'],
+    [c.certifications, 'certification'],
+    [c.languages, 'language'],
+  ]
+    .filter(([n]) => n)
+    .map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`);
+  return parts.length ? parts.join(', ') : 'your details';
+}
+
+let importing = false;
+async function runImport(fileOrText) {
+  if (importing) return;
+  importing = true;
+  document.getElementById('dropzone').classList.add('is-busy');
+  setImportStatus(
+    typeof fileOrText === 'string' || !/\.zip$/i.test(fileOrText.name)
+      ? 'Reading your details... this takes about 15-30 seconds.'
+      : 'Reading your LinkedIn archive...',
+    'busy'
+  );
+
+  try {
+    const result = await api.importProfile(fileOrText);
+    const current = withoutEmpty(serializeForm());
+    const mode = hasContent(current)
+      ? document.querySelector('input[name="importMode"]:checked').value
+      : 'replace';
+    const merged = mergeProfiles(current, result.profile, mode);
+
+    clearForm();
+    populateForm(merged);
+    if (!merged.education.length && !merged.experience.length) addBlankStarterEntries();
+    refreshChecklist(result.source);
+
+    setImportStatus(
+      `Imported ${describeCounts(result.counts)} from ${SOURCE_LABELS[result.source] || 'the file'}. ` +
+        'Review the form below, fill in anything listed under "Still to fill in", then click Save Profile.',
+      'done'
+    );
+    setStatus('Unsaved changes');
+    document.getElementById('import-mode').hidden = false;
+  } catch (err) {
+    setImportStatus(err.message, 'error');
+  } finally {
+    importing = false;
+    document.getElementById('dropzone').classList.remove('is-busy');
+    document.getElementById('import-file').value = '';
+  }
+}
+
+const dropzone = document.getElementById('dropzone');
+document.getElementById('import-file').addEventListener('change', (e) => {
+  if (e.target.files[0]) runImport(e.target.files[0]);
+});
+['dragenter', 'dragover'].forEach((type) =>
+  dropzone.addEventListener(type, (e) => {
+    e.preventDefault();
+    dropzone.classList.add('is-over');
+  })
+);
+['dragleave', 'drop'].forEach((type) =>
+  dropzone.addEventListener(type, (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('is-over');
+  })
+);
+dropzone.addEventListener('drop', (e) => {
+  const file = e.dataTransfer && e.dataTransfer.files[0];
+  if (file) runImport(file);
+});
+dropzone.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    document.getElementById('import-file').click();
+  }
+});
+document.getElementById('import-text-btn').addEventListener('click', () => {
+  const text = document.getElementById('import-text').value.trim();
+  if (text.length < 80) {
+    setImportStatus('Paste more of your profile or resume first.', 'error');
+    return;
+  }
+  runImport(text);
+});
+
+// ---------- "Still to fill in" checklist ----------
+
+function jumpTo(element) {
+  element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (element.focus) setTimeout(() => element.focus({ preventScroll: true }), 300);
+  element.classList.add('is-highlighted');
+  setTimeout(() => element.classList.remove('is-highlighted'), 1600);
+}
+
+function refreshChecklist(source) {
+  const p = serializeForm();
+  const items = [];
+  const need = (label, el) => items.push({ label, el });
+
+  if (!p.personalInfo.fullName) need('Full name', document.getElementById('fullName'));
+  if (!p.personalInfo.email) need('Email', document.getElementById('email'));
+  if (!p.personalInfo.phone) need('Phone', document.getElementById('phone'));
+  if (!p.personalInfo.location) need('Location', document.getElementById('location'));
+  if (!p.personalInfo.linkedin) need('LinkedIn URL', document.getElementById('linkedin'));
+  if (!p.personalInfo.github) need('GitHub URL (if you have one)', document.getElementById('github'));
+  if (!p.summary) need('Professional summary', document.getElementById('summary'));
+  if (!p.skills.categories[0].items.length) need('Programming languages', document.querySelector('#skills-programming .tag-entry'));
+  if (!p.skills.categories[1].items.length) need('Frameworks / tools', document.querySelector('#skills-frameworks .tag-entry'));
+
+  document.querySelectorAll('#education-list .entry-card').forEach((card) => {
+    const name = fieldValue(card, 'institution');
+    if (!name) return;
+    if (!fieldValue(card, 'endDate')) need(`End date — ${name}`, card.querySelector('[data-field="endDate"]'));
+  });
+  document.querySelectorAll('#experience-list .entry-card').forEach((card) => {
+    const name = fieldValue(card, 'company') || fieldValue(card, 'title');
+    if (!name) return;
+    if (!getBullets(card).length) need(`Bullet points — ${name}`, card.querySelector('.btn-add-bullet'));
+    if (!fieldValue(card, 'location')) need(`Location — ${name}`, card.querySelector('[data-field="location"]'));
+  });
+  document.querySelectorAll('#projects-list .entry-card').forEach((card) => {
+    const name = fieldValue(card, 'name');
+    if (!name) return;
+    if (!getTags(card.querySelector('.tag-input')).length) {
+      need(`Technologies — ${name}`, card.querySelector('.tag-input .tag-entry'));
+    }
+    if (!getBullets(card).length) need(`Description — ${name}`, card.querySelector('.btn-add-bullet'));
+  });
+  if (!document.querySelector('#experience-list .entry-card') && !document.querySelector('#projects-list .entry-card')) {
+    need('At least one experience or project', document.querySelector('[data-add="experience"]'));
+  }
+
+  const card = document.getElementById('checklist');
+  const list = document.getElementById('checklist-items');
+  if (source) {
+    document.getElementById('checklist-subtitle').textContent =
+      source.startsWith('linkedin')
+        ? 'LinkedIn exports leave these out. Add them yourself — click an item to jump to it.'
+        : 'These were not in the imported file. Click an item to jump to it.';
+  }
+  card.hidden = items.length === 0;
+  list.innerHTML = '';
+  items.forEach(({ label, el }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'checklist-item';
+    button.textContent = label;
+    button.addEventListener('click', () => el && jumpTo(el));
+    list.appendChild(button);
+  });
+}
+
+// ---------- Initial load ----------
+
+(async () => {
+  const importPanel = document.getElementById('import');
+  const params = new URLSearchParams(window.location.search);
+  const wantsImport = params.get('welcome') === '1' || window.location.hash === '#import';
+
+  try {
+    const profile = await api.getProfile();
+    populateForm(profile);
+
+    if (hasContent(profile)) {
+      // Returning users see a collapsed import panel; it is one click away.
+      importPanel.open = wantsImport;
+      document.getElementById('import-mode').hidden = false;
     } else {
       // A brand-new profile: start with one blank entry per repeatable section
       // so the form isn't an empty page of buttons.
-      populateForm(profile);
       addBlankStarterEntries();
     }
   } catch (err) {
     setStatus(err.message, true);
     addBlankStarterEntries();
   }
+
+  savedSnapshot = snapshot();
+  refreshChecklist();
+  if (wantsImport) importPanel.scrollIntoView({ block: 'start' });
 })();

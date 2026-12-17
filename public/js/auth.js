@@ -128,3 +128,22 @@ forms.signup.addEventListener('submit', (e) =>
       ),
   })
 );
+
+// ---------- Sign in with LinkedIn ----------
+
+// The button only appears when the server has LinkedIn configured.
+api
+  .providers()
+  .then((p) => {
+    if (p.linkedin) document.getElementById('sso').hidden = false;
+  })
+  .catch(() => {});
+
+// The LinkedIn callback sends failures back here as ?auth_error=...
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const message = params.get('auth_error');
+  if (!message) return;
+  showError('provider-error', message);
+  history.replaceState(null, '', '/');
+})();

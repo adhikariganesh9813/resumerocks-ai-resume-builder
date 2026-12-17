@@ -64,6 +64,13 @@ async function login(email, password) {
 
   if (rows.length === 0) throw invalid;
 
+  // Accounts created with LinkedIn have no password to check.
+  if (!rows[0].password_hash) {
+    const err = new Error('This account uses LinkedIn to sign in. Use "Continue with LinkedIn".');
+    err.status = 401;
+    throw err;
+  }
+
   const matches = await bcrypt.compare(password, rows[0].password_hash);
   if (!matches) throw invalid;
 
@@ -71,4 +78,61 @@ async function login(email, password) {
   return { token: signToken(user), user };
 }
 
-module.exports = { signup, login };
+// Signs in (or signs up) a LinkedIn member.
+//
+// Matched by LinkedIn's member id first. Otherwise an existing account with the
+// same email is linked — but only when LinkedIn says that email is verified,
+// or anyone could claim an account by putting its email on a LinkedIn profile.
+// New accounts get their name and email pre-filled on the profile.
+async function loginWithLinkedIn(member) {
+  let rows = await query('SELECT id, email FROM users WHERE linkedin_sub = ?', [member.sub]);
+  let isNew = false;
+
+  if (rows.length === 0 && member.email && member.emailVerified) {
+    rows = await query('SELECT id, email FROM users WHERE email = ?', [member.email]);
+    if (rows.length) {
+      await query('UPDATE users SET linkedin_sub = ? WHERE id = ?', [member.sub, rows[0].id]);
+    }
+  }
+
+  if (rows.length === 0) {
+    if (!member.email) {
+      const err = new Error('LinkedIn did not share an email address, so an account could not be created.');
+      err.status = 400;
+      throw err;
+    }
+    try {
+      const result = await query('INSERT INTO users (email, password_hash, linkedin_sub) VALUES (?, NULL, ?)', [
+        member.email,
+        member.sub,
+      ]);
+      rows = [{ id: result.insertId, email: member.email }];
+      await query('INSERT INTO profiles (user_id, full_name, contact_email) VALUES (?, ?, ?)', [
+        result.insertId,
+        member.name || null,
+        member.email,
+      ]);
+      isNew = true;
+    } catch (err) {
+      // Same email registered with a password, but LinkedIn has not verified it.
+      if (err.code === 'ER_DUP_ENTRY') {
+        const e = new Error('An account with this email already exists. Sign in with your password.');
+        e.status = 409;
+        throw e;
+      }
+      throw err;
+    }
+  } else {
+    // Fill the name and email on an existing profile only where they are empty.
+    await query(
+      `UPDATE profiles SET full_name = COALESCE(NULLIF(full_name, ''), ?),
+         contact_email = COALESCE(NULLIF(contact_email, ''), ?) WHERE user_id = ?`,
+      [member.name || null, member.email || null, rows[0].id]
+    );
+  }
+
+  const user = { id: rows[0].id, email: rows[0].email };
+  return { token: signToken(user), user, isNew };
+}
+
+module.exports = { signup, login, loginWithLinkedIn };

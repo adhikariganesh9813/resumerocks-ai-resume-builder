@@ -1,4 +1,5 @@
 const { query, withTransaction } = require('../config/db');
+const { sanitizeProfile } = require('./profileShape');
 
 const SKILL_CATEGORIES = ['Programming Languages', 'Frameworks/Tools'];
 
@@ -119,7 +120,9 @@ async function getProfile(userId) {
 // Replaces the user's entire profile. The form always submits the complete
 // picture, so child rows are cleared and re-inserted rather than diffed —
 // all inside one transaction so a failure can't leave a half-saved profile.
-async function saveProfile(userId, profileData) {
+async function saveProfile(userId, rawProfileData) {
+  // Trimmed, cut to column sizes and stripped of empty entries before any write.
+  const profileData = sanitizeProfile(rawProfileData);
   const profile = await getProfileRow(userId);
   const profileId = profile.id;
 

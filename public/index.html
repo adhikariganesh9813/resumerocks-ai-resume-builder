@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <title>AfnoCV — AI Powered Resume Builder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/css/style.css?v=8" />
+<link rel="stylesheet" href="/css/style.css?v=9" />
 </head>
 <body class="landing-body">
 
@@ -21,23 +22,30 @@
     <h1>Tailor your resume to<br />every job in seconds.</h1>
 
     <p class="landing-lede">
-      Fill in your background once. Paste any job description. Get an
-      ATS-friendly resume rewritten to match — with a score showing how well it fits.
+      Import your profile from LinkedIn or an old resume in a minute. Paste any job
+      description. Get an ATS-friendly resume and cover letter written for that job.
     </p>
 
     <ul class="landing-points">
       <li>
         <span class="point-icon">✓</span>
         <span>
-          <strong>Rewritten bullet points</strong>
-          Reworded to mirror the language of the posting.
+          <strong>No typing it all in</strong>
+          Import from your LinkedIn profile PDF, LinkedIn data archive, or an existing resume.
         </span>
       </li>
       <li>
         <span class="point-icon">✓</span>
         <span>
-          <strong>Smart keyword alignment</strong>
-          Skills reordered and emphasized to clear ATS filters.
+          <strong>Two modes</strong>
+          Basic Match polishes your own wording. Max Match rebuilds it around the job's keywords.
+        </span>
+      </li>
+      <li>
+        <span class="point-icon">✓</span>
+        <span>
+          <strong>Never makes things up</strong>
+          Every line traces back to your real experience — gaps are shown to you, not invented.
         </span>
       </li>
       <li>
@@ -48,20 +56,6 @@
         </span>
       </li>
     </ul>
-
-    <div class="score-preview" aria-hidden="true">
-      <div class="score-ring">
-        <svg viewBox="0 0 44 44">
-          <circle class="score-ring-track" cx="22" cy="22" r="19" />
-          <circle class="score-ring-value" cx="22" cy="22" r="19" />
-        </svg>
-        <span class="score-ring-label">92<i>%</i></span>
-      </div>
-      <div class="score-preview-text">
-        <strong>Match score</strong>
-        See exactly how closely your resume fits before you apply.
-      </div>
-    </div>
   </section>
 
   <section class="auth-panel">
@@ -74,6 +68,16 @@
       <span class="auth-tabs-indicator" aria-hidden="true"></span>
       <button type="button" class="auth-tab is-active" data-tab="login" role="tab" aria-selected="true">Sign In</button>
       <button type="button" class="auth-tab" data-tab="signup" role="tab" aria-selected="false">Create Account</button>
+    </div>
+
+    <p class="auth-error auth-error-top" id="provider-error" hidden></p>
+
+    <div class="sso" id="sso" hidden>
+      <a href="/api/auth/linkedin" class="btn-linkedin" id="linkedin-btn">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg>
+        Continue with LinkedIn
+      </a>
+      <div class="sso-divider"><span>or use email</span></div>
     </div>
 
     <form id="login-form" class="auth-form">
@@ -116,7 +120,7 @@
 
 </main>
 
-<script src="/js/api.js?v=8"></script>
-<script src="/js/auth.js?v=8"></script>
+<script src="/js/api.js?v=9"></script>
+<script src="/js/auth.js?v=9"></script>
 </body>
 </html>

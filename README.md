@@ -12,17 +12,15 @@ I built it to learn core AI-engineering skills hands-on: structured-output promp
 
 ## Features
 
-- **Profile once, reuse everywhere.** Users save education, experience, projects, skills, certifications and languages in a normalized MySQL schema (13 tables).
-- **Job-description tailoring with 3 levels.**
-  - `natural` keeps the original bullets.
-  - `basic_match` rewrites them for moderate alignment.
-  - `max_match` rewrites them for the strongest alignment.
-  - Sampling temperature rises by level.
-- **Guardrails against hallucination.** Job titles, companies, dates, education and certification names are never rewritten, and the model may only pick skills that already exist in the profile.
-- **Structured LLM output.** The DeepSeek chat API runs in JSON mode, and every response is validated against the expected fields before rendering.
-- **Cover letter generation** from the same profile and job description.
-- **Export** to PDF (PDFKit) and Word (docx).
-- **Accounts:** JWT authentication with bcrypt-hashed passwords; generation history saved per user.
+- **Import instead of typing.** Fill the profile from a **LinkedIn profile PDF**, the **LinkedIn data archive (.zip)**, an existing **resume (PDF/DOCX)** or pasted text. The ZIP is parsed field by field; PDFs and Word files are structured by the LLM and every employer, school, certification and skill is checked against the source text. Imports merge into the form for review — nothing saves until the user does.
+- **Continue with LinkedIn** (OpenID Connect) for sign-up/sign-in, pre-filling name and email. LinkedIn's API gives outside apps only name, email and photo, so work history comes from the exports above.
+- **Two resume types that actually differ.**
+  - `basic_match` — polish only: grammar, spelling, tense, weak openings. Same content, same order, no job keywords added.
+  - `max_match` — aggressive tailoring: every bullet rebuilt around the posting's keywords, bullets re-ranked by relevance and weak ones trimmed, skills/projects/coursework selected and ordered for the job.
+- **Guardrails against hallucination.** Titles, companies, dates and education never pass through the model. Every rewritten bullet must cite the original it came from; a rewrite that introduces a number the original never stated is reverted; skills and technologies are filtered against the profile.
+- **Cover letter** written from the finished resume, told which posting requirements are gaps so it never claims them.
+- **Convenience:** "still to fill in" checklist, unsaved-changes guard, Ctrl+S / Ctrl+Enter, remembered resume type, recent applications, one-click "try the other mode".
+- **Export** to PDF (PDFKit) and Word (docx). JWT auth with bcrypt; per-user rate limits on AI endpoints.
 
 ## Architecture
 
@@ -54,8 +52,10 @@ Node.js · Express 5 · MySQL (mysql2) · DeepSeek API · JWT · bcrypt · PDFKi
 
 ```bash
 npm install
-# create .env with MySQL credentials, JWT secret and DEEPSEEK_API_KEY
-npm start              # http://localhost:3000
+cp .env.example .env   # fill in MySQL, JWT secret, DeepSeek key (LinkedIn optional)
+npm start              # http://localhost:3000 — schema upgrades run automatically
+npm test               # unit tests, no database needed
+npm run test:integration   # end-to-end against an EMPTY test database
 ```
 
 ## Roadmap

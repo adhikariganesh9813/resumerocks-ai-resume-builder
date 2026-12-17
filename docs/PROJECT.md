@@ -305,3 +305,12 @@ Verified working: input validation (400s), auth guard (401 for missing/invalid/e
   - **Stored inside the existing `generated_json` column**, not a new column or table — same reasoning as the resume (produced together, replaced wholesale, never queried by sub-field), and it avoids asking the owner to run a migration against a live database.
   - **Old generations remain readable**: `getGeneration` returns `coverLetter: null` when the key is absent, and the UI invites the user to regenerate. Verified against a real pre-existing generation in the production database.
   - The letter's date, contact block and signature are produced by the template, not the model, so they cannot be invented or misformatted.
+
+- **2026-12-16** — Profile import, LinkedIn sign-in, and two resume types (owner asked for less manual entry and for resume types that differ visibly). Decisions:
+  - **LinkedIn data comes from LinkedIn's own exports, not its API.** The self-serve API (Sign In with LinkedIn / OIDC) returns only name, email and photo; positions, education and skills are partner-only, or EU/EEA-only under the DMA portability API. So: OIDC for sign-in + name/email pre-fill, and import of the profile PDF ("Save to PDF") or the data archive ZIP for everything else. Resume PDF/DOCX and pasted text are accepted too.
+  - **ZIP is parsed deterministically** (CSV, no AI). PDF/DOCX/text go through an extraction prompt at temperature 0, then `groundInSource` drops any employer, school, certification or skill that does not appear in the source text.
+  - **Imports never save.** They merge into the form ("add what's missing" or "replace") so the user reviews before saving.
+  - **Resume types reduced to two.** `natural` retired; enum keeps it for old rows. The old levels differed only in wording intensity, so results looked alike. Now `basic_match` is a copy-edit (code reverts drastic rewrites and keeps all content/order) and `max_match` is structural tailoring (re-ranking, trimming to at least half/2 bullets per role, skill/project ordering). Bullets carry a `from` index so code can verify each rewrite against its original; rewrites that add numbers are reverted.
+  - **Schema changes apply themselves** at startup (`src/config/migrate.js`, idempotent, non-fatal) — `users.password_hash` nullable and `users.linkedin_sub` for LinkedIn accounts (`db/migrations/002_linkedin_login.sql`).
+  - Per-user in-memory rate limits on generate (40/h) and import (15/h).
+  - Landing page no longer advertises a match score (not built yet).

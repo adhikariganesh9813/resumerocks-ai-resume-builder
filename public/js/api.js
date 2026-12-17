@@ -24,7 +24,9 @@ const Auth = {
 };
 
 async function apiRequest(path, options = {}) {
-  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  // FormData sets its own multipart Content-Type (with the boundary).
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers = { ...(isForm ? {} : { 'Content-Type': 'application/json' }), ...(options.headers || {}) };
   const token = Auth.getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -56,4 +58,14 @@ const api = {
     apiRequest('/api/generate', { method: 'POST', body: JSON.stringify(payload) }),
   getGeneration: (id) => apiRequest(`/api/generate/${id}`),
   listGenerations: () => apiRequest('/api/generate'),
+  providers: () => apiRequest('/api/auth/providers'),
+  // Pass a File (PDF, DOCX, LinkedIn ZIP) or a string of pasted text.
+  importProfile: (fileOrText) => {
+    if (typeof fileOrText === 'string') {
+      return apiRequest('/api/profile/import', { method: 'POST', body: JSON.stringify({ text: fileOrText }) });
+    }
+    const form = new FormData();
+    form.append('file', fileOrText);
+    return apiRequest('/api/profile/import', { method: 'POST', body: form });
+  },
 };

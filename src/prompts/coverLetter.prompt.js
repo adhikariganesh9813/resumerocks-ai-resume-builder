@@ -3,23 +3,14 @@
 // an argument for why this candidate fits this role.
 
 const TONE_RULES = {
-  natural: `TONE: STRAIGHTFORWARD.
-- Plain, sincere, understated. No salesmanship.
-- Describe the candidate's background in their own register; do not borrow the posting's vocabulary.`,
-
-  basic_match: `TONE: PROFESSIONAL.
-- Warm but businesslike. Reference the role and company naturally.
-- Use the posting's terminology only where it genuinely matches the candidate's experience.`,
+  basic_match: `TONE: PROFESSIONAL AND STRAIGHTFORWARD.
+- Warm but businesslike. Name the role and company naturally.
+- Describe the candidate's background in their own register. Use the posting's terminology only where it already matches the resume's wording.`,
 
   max_match: `TONE: TARGETED AND CONFIDENT.
-- Explicitly connect the candidate's experience to the responsibilities named in the posting.
-- Mirror the posting's priorities and language where the candidate's real experience supports it.
-- Lead with the strongest relevant match.`,
-
-  ultra_match: `TONE: HIGHLY TARGETED.
-- Address the posting's stated requirements as directly as the candidate's real experience allows.
-- Use the posting's exact terminology throughout, wherever it truthfully describes the candidate's work.
-- Every paragraph should map to something the posting asks for.`,
+- Open with the strongest match between the candidate and this posting's top requirement.
+- Each body paragraph maps one or two of the posting's stated requirements to concrete evidence from the resume, using the posting's own terminology.
+- Make the case explicitly: why this candidate, for this role, now.`,
 };
 
 const OUTPUT_SCHEMA = `{
@@ -102,7 +93,13 @@ ${JSON.stringify(source, null, 2)}
 === TARGET JOB DESCRIPTION ===
 
 ${jobDescription}
-
+${
+  (resume.keywordsMissing || []).length
+    ? `\n=== GAPS — DO NOT CLAIM, MENTION OR IMPLY ANY OF THESE ===\n${resume.keywordsMissing
+        .map((k) => `- ${k}`)
+        .join('\n')}\nThese are posting requirements the candidate has no evidence for. Do not list them as tools, skills or experience, even in passing.\n`
+    : ''
+}
 === TASK ===
 
 Write the cover letter for this posting, following the tone guidance and every absolute rule.

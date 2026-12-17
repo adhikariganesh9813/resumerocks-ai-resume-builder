@@ -25,6 +25,7 @@ function getStatus() {
     status: 'ok',
     message: 'pong',
     commit: COMMIT,
+    node: process.version,
     startedAt: STARTED_AT,
     timestamp: new Date().toISOString(),
   };

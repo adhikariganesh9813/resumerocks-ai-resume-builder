@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <title>My Profile — AfnoCV</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/css/style.css?v=8" />
+<link rel="stylesheet" href="/css/style.css?v=9" />
 </head>
 <body>
 
@@ -24,13 +25,60 @@
 
 <main class="page">
   <div class="banner banner-info" id="welcome-banner" hidden>
-    <strong>Welcome — start here.</strong> Fill in your background once and save it. Everything you generate is built from this page, so the more complete it is, the better the tailoring. You can head to the dashboard once it is saved.
+    <strong>Welcome — start here.</strong> Import your LinkedIn profile or an existing resume below and most of this page fills itself in. Review it, add anything missing, and save. Everything you generate is built from this page.
   </div>
 
   <div class="page-heading">
     <h1>My Profile</h1>
     <p>This is the source material the AI uses. Write bullets in your own words — they get tailored per job at generation time.</p>
   </div>
+
+  <details class="card import-card" id="import" open>
+    <summary class="import-summary">
+      <span>
+        <span class="card-title">Import your details</span>
+        <span class="card-subtitle">Skip the typing — upload a file and the form fills in for you to review.</span>
+      </span>
+      <span class="import-toggle" aria-hidden="true"></span>
+    </summary>
+
+    <label class="dropzone" id="dropzone" tabindex="0">
+      <input type="file" id="import-file" accept=".pdf,.docx,.zip,.txt,application/pdf,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+      <strong>Drop a file here, or click to choose</strong>
+      <span>LinkedIn profile PDF · LinkedIn data archive (.zip) · Your resume (.pdf or .docx) · up to 10 MB</span>
+    </label>
+
+    <div class="import-mode" id="import-mode" hidden>
+      <span class="import-mode-label">Your profile already has details. When importing:</span>
+      <label><input type="radio" name="importMode" value="merge" checked /> Add what's missing and keep what I have</label>
+      <label><input type="radio" name="importMode" value="replace" /> Replace my profile with the import</label>
+    </div>
+
+    <p class="import-status" id="import-status" role="status"></p>
+
+    <details class="import-help">
+      <summary>How do I get my LinkedIn profile as a file?</summary>
+      <div class="import-help-body">
+        <p><strong>Fastest — profile PDF (about 10 seconds):</strong> open your LinkedIn profile, click <em>Resources</em> (or <em>More</em>) under your name, then <em>Save to PDF</em>. Upload that file here. It includes your summary, experience, education, top skills, languages and certifications.</p>
+        <p><strong>Most complete — data archive:</strong> LinkedIn → <em>Settings &amp; Privacy</em> → <em>Data privacy</em> → <em>Get a copy of your data</em>. Pick <em>Profile, Positions, Education, Skills</em> (or the full archive) and request it. LinkedIn emails you a download link, usually within about 10 minutes. Upload the .zip as it is — it includes every skill and your projects.</p>
+        <p class="import-note">Why a file? LinkedIn only lets outside apps read your name, email and photo. Your work history is only available through these exports.</p>
+      </div>
+    </details>
+
+    <details class="import-help">
+      <summary>Or paste text instead</summary>
+      <div class="import-help-body">
+        <textarea id="import-text" rows="6" placeholder="Paste your resume or the text of your LinkedIn profile..."></textarea>
+        <button type="button" class="btn-secondary" id="import-text-btn">Import text</button>
+      </div>
+    </details>
+  </details>
+
+  <section class="card checklist-card" id="checklist" hidden>
+    <h2 class="card-title">Still to fill in</h2>
+    <p class="card-subtitle" id="checklist-subtitle">Imports can't supply everything. Click an item to jump to it.</p>
+    <div class="checklist" id="checklist-items"></div>
+  </section>
 
   <form id="intake-form">
 
@@ -307,7 +355,7 @@
   </div>
 </template>
 
-<script src="/js/api.js?v=8"></script>
-<script src="/js/profile.js?v=8"></script>
+<script src="/js/api.js?v=9"></script>
+<script src="/js/profile.js?v=9"></script>
 </body>
 </html>

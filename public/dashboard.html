@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <title>Dashboard — AfnoCV</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/css/style.css?v=8" />
+<link rel="stylesheet" href="/css/style.css?v=9" />
 </head>
 <body>
 
@@ -30,7 +31,7 @@
   </div>
 
   <div class="banner banner-warning" id="profile-warning" hidden>
-    Your profile is empty. <a href="/profile.html">Fill in your details</a> before generating a resume.
+    <strong>Your profile is empty.</strong> <a href="/profile.html#import">Import it from LinkedIn or your resume</a> — it takes about a minute — before generating.
   </div>
 
   <section class="card">
@@ -44,26 +45,16 @@
 
   <section class="card">
     <h2 class="card-title">Resume Type</h2>
-    <p class="card-subtitle">How aggressively should your wording be rewritten? Listed from least to most aggressive. Your facts never change — only the wording, and which items are relevant enough to include.</p>
+    <p class="card-subtitle">Your facts never change in either mode — no invented skills, titles or numbers.</p>
     <div class="resume-types">
-      <label class="resume-type">
-        <input type="radio" name="resumeType" value="natural" />
-        <span class="resume-type-body">
-          <span class="resume-type-head">
-            <span class="resume-type-name">Natural</span>
-            <span class="resume-type-meter" aria-label="Alignment level 1 of 3"><i class="on"></i><i></i><i></i></span>
-          </span>
-          <span class="resume-type-desc">Only use Layout. Your wording is kept exactly as written — only the most relevant items are selected.</span>
-        </span>
-      </label>
       <label class="resume-type">
         <input type="radio" name="resumeType" value="basic_match" />
         <span class="resume-type-body">
           <span class="resume-type-head">
             <span class="resume-type-name">Basic Match</span>
-            <span class="resume-type-meter" aria-label="Alignment level 2 of 3"><i class="on"></i><i class="on"></i><i></i></span>
+            <span class="resume-type-meter" aria-label="Light touch"><i class="on"></i><i></i></span>
           </span>
-          <span class="resume-type-desc">Rewrites every bullet to lead with the outcome and mirror the posting's language.</span>
+          <span class="resume-type-desc">Polish only. Fixes grammar, spelling, tense and weak openings. Your wording, content and order stay as you wrote them.</span>
         </span>
       </label>
       <label class="resume-type">
@@ -71,9 +62,9 @@
         <span class="resume-type-body">
           <span class="resume-type-head">
             <span class="resume-type-name">Max Match</span>
-            <span class="resume-type-meter" aria-label="Alignment level 3 of 3"><i class="on"></i><i class="on"></i><i class="on"></i></span>
+            <span class="resume-type-meter" aria-label="Aggressive tailoring"><i class="on"></i><i class="on"></i></span>
           </span>
-          <span class="resume-type-desc">Strongest alignment. Rebuilds each bullet from scratch around the posting, front-loading ATS keywords.</span>
+          <span class="resume-type-desc">Aggressive tailoring. Rewrites every bullet around the job's keywords, puts the most relevant work first, trims what doesn't fit, and picks the skills and projects this job asks for.</span>
         </span>
       </label>
     </div>
@@ -81,12 +72,17 @@
 
   <div class="generate-row">
     <p class="generate-note" id="generate-note"></p>
-    <button type="button" id="generate-btn" class="btn-primary btn-large">Generate Resume</button>
+    <button type="button" id="generate-btn" class="btn-primary btn-large" title="Ctrl + Enter">Generate Resume</button>
   </div>
+
+  <section class="card" id="history-card" hidden>
+    <h2 class="card-title">Recent applications</h2>
+    <ul class="history-list" id="history-list"></ul>
+  </section>
 
 </main>
 
-<script src="/js/api.js?v=8"></script>
-<script src="/js/dashboard.js?v=8"></script>
+<script src="/js/api.js?v=9"></script>
+<script src="/js/dashboard.js?v=9"></script>
 </body>
 </html>

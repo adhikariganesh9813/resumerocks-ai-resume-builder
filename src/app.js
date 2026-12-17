@@ -7,6 +7,11 @@ const generationRoutes = require('./routes/generation.routes');
 
 const app = express();
 
+// Hostinger serves Node apps behind a proxy; this makes req.protocol and req.ip
+// reflect the visitor rather than the proxy.
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 

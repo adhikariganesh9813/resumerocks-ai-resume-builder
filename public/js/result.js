@@ -3,10 +3,10 @@ Auth.requirePage();
 document.getElementById('signout-btn').addEventListener('click', Auth.signOut);
 
 const RESUME_TYPE_LABELS = {
-  natural: 'Natural',
   basic_match: 'Basic Match',
   max_match: 'Max Match',
-  // Retired, but older generations still carry it.
+  // Retired, but older generations still carry them.
+  natural: 'Natural',
   ultra_match: 'Ultra Match',
 };
 
@@ -118,6 +118,7 @@ downloadButtons.forEach((btn) => {
     meta.textContent = `${RESUME_TYPE_LABELS[data.resumeType] || data.resumeType} · generated ${created.toLocaleString()}`;
 
     renderKeywords(data.resume);
+    offerOtherType(data.resumeType);
 
     downloadButtons.forEach((btn) => {
       if (btn.dataset.download.startsWith('cover') && !data.coverLetterHtml) return;
@@ -130,3 +131,32 @@ downloadButtons.forEach((btn) => {
     coverSheet.innerHTML = '';
   }
 })();
+
+// If this tab still holds the job description, offer the other mode in one click.
+function offerOtherType(currentType) {
+  let jd = null;
+  try {
+    jd = sessionStorage.getItem(`afnocv_jd_${generationId}`);
+  } catch (e) {}
+  if (!jd) return;
+
+  const other = currentType === 'basic_match' ? 'max_match' : 'basic_match';
+  const btn = document.getElementById('switch-type-btn');
+  btn.textContent = `Try ${RESUME_TYPE_LABELS[other]}`;
+  btn.hidden = false;
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    btn.textContent = 'Generating...';
+    try {
+      const result = await api.generate({ jobDescription: jd, resumeType: other });
+      try {
+        sessionStorage.setItem(`afnocv_jd_${result.id}`, jd);
+      } catch (e) {}
+      window.location.href = `/result.html?id=${result.id}`;
+    } catch (err) {
+      showError(err.message);
+      btn.disabled = false;
+      btn.textContent = `Try ${RESUME_TYPE_LABELS[other]}`;
+    }
+  });
+}

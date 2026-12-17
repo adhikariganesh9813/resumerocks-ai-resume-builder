@@ -1,12 +1,17 @@
 const express = require('express');
 const generationController = require('../controllers/generation.controller');
 const { requireAuth } = require('../middleware/auth.middleware');
+const { rateLimit } = require('../middleware/rateLimit.middleware');
 
 const router = express.Router();
 
 router.use(requireAuth);
 
-router.post('/', generationController.generate);
+router.post(
+  '/',
+  rateLimit({ windowMs: 60 * 60 * 1000, max: 40, message: 'Too many generations in the last hour. Try again later.' }),
+  generationController.generate
+);
 router.get('/', generationController.list);
 router.get('/:id', generationController.getOne);
 // doc: resume | cover, format: pdf | docx

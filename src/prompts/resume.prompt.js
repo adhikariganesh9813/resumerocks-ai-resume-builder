@@ -1,254 +1,180 @@
 // Everything that shapes what the model writes lives here, kept separate from
 // the code that calls the API so the wording can be tuned without touching logic.
+//
+// Two resume types, deliberately far apart (decided 2026-12-16):
+//
+//   basic_match — a copy-edit. Fix grammar, spelling, tense and weak openings.
+//                 Same content, same order, same meaning. No job-description
+//                 keywords are injected and nothing is dropped.
+//   max_match   — a targeted rewrite. Every bullet is rebuilt around the
+//                 posting, bullets are re-ranked by relevance inside each role,
+//                 the weakest ones may be cut, and skills/projects/coursework
+//                 are selected and ordered for this job.
+//
+// The earlier three levels (natural / basic / max) all differed only in how
+// much the *wording* changed, so the outputs looked alike. The difference now
+// is structural as well as verbal, which is what a reader actually notices.
 
-// How aggressively the model may rewrite. This is the only thing that changes
-// between the four resume types the dashboard offers.
 const RESUME_TYPE_RULES = {
-  natural: `TAILORING LEVEL 1 of 3 — NATURAL (no rewriting at all).
-- Reproduce every bullet EXACTLY as the candidate wrote it, character for character.
-- Reproduce the professional summary exactly as written.
-- The only permitted change is fixing an outright spelling or punctuation error.
-- Your only work at this level is choosing which optional items are relevant enough to include (see SELECTING WHAT TO INCLUDE).`,
+  basic_match: `MODE: BASIC MATCH — POLISH ONLY (a careful copy-editor, not a rewriter).
+Your job is to make the candidate's OWN resume clean and professional. You are NOT tailoring it to the job.
+- Fix spelling, grammar, punctuation, capitalisation and awkward phrasing.
+- Use consistent tense: past tense for finished roles and projects, present tense only for a role whose end date is "Present".
+- If a bullet opens weakly ("Responsible for", "Worked on", "Helped to", "Was involved in", "Tasked with"), replace the opening with a strong action verb that states what the candidate did.
+- Remove filler words and redundancy. A bullet may get slightly shorter, never longer.
+- Keep the candidate's own vocabulary, structure and order. Most of each sentence should survive. Do NOT add any word from the job posting that the original bullet did not already contain.
+- If a bullet is already correct and strong, return it unchanged — that is the right answer in this mode.
+- Return EVERY bullet, in the original order, one output bullet per input bullet ("from" = its own index).
+- Summary: polish it the same way. Do not re-angle it toward the job.
+- Skills, coursework, certifications and projects: keep ALL of them ("include": true for every project). Do not select or reorder.`,
 
-  basic_match: `TAILORING LEVEL 2 of 3 — BASIC MATCH (substantial rewriting).
-- EVERY bullet and the summary must be rewritten. The candidate's writing is already competent — that is NOT a reason to return anything unchanged. "It was already fine" is the most common failure at this level.
-- Rewrite each bullet to lead with its outcome and mirror the posting's language and priorities, while describing the exact same work the candidate actually did.
-- Emphasise the parts of each role that map to the posting's stated responsibilities; compress the parts that do not.
-- Reuse the posting's exact terminology wherever the candidate's real experience genuinely maps onto it.
-- Keep roughly the same length. A reader comparing this against the original should see every sentence rebuilt around the job.`,
-
-  max_match: `TAILORING LEVEL 3 of 3 — MAX MATCH (total rewriting; the strongest level available).
-- Rebuild every bullet FROM THE GROUND UP. Do not keep the original sentence's structure, clause order, or opening phrase. Start from the facts it contains and write a completely new sentence aimed at this posting.
-- Open each bullet with the posting's own terminology for that kind of work, and front-load the single most ATS-relevant term.
-- Reorder the facts INSIDE each bullet so what the posting cares about comes first and supporting detail follows. Expand what the posting emphasises into the main clause; compress what it does not into a trailing phrase.
-- Carry as many of the posting's genuine keywords as the candidate's real work honestly supports.
-- The finished bullet should not read as a reworded version of the original — it should read as though it was written for this job from the start.
-- Concretely: the opening word, the main verb, and the order of the clauses must ALL differ from the original bullet. Keep only the words the facts require — proper nouns, tool names, numbers.
-- EVERY bullet must OPEN with vocabulary lifted from the job posting itself. If the posting says "ETL/ELT pipelines", "monitoring", "data modelling", start the bullet with that phrasing where the candidate's work honestly fits it. This is the clearest difference between level 2 and level 3: at level 2 the posting's language appears somewhere in the bullet, at level 3 it is the first thing the reader sees.
-- Do not settle for the same rewrite level 2 would produce. If your bullet would be an acceptable level-2 answer, push it further: change what the sentence leads with, not just its verbs.
-- The facts stay identical; only the wording and ordering change. Rewriting is not fabricating, and caution about the latter is never a reason to skip the former.
-- If a keyword is not supported by the candidate's work, leave it out and report it in "keywordsMissing" — never let one missing keyword hold back the rewriting of everything else.`,
+  max_match: `MODE: MAX MATCH — AGGRESSIVE TAILORING (a recruiter-grade rewrite aimed at this one posting).
+Your job is to make a recruiter and an ATS see this candidate as a strong match for THIS job, using only true facts.
+1. ANALYSE FIRST: identify the posting's 6-10 most important requirements and their exact wording (tools, methods, domain terms, responsibilities).
+2. SUMMARY: write it from scratch. Open with the candidate's REAL job title (from JOB TITLES) or degree status, then the posting's top requirements the candidate genuinely meets, in the posting's own words. 2-3 sentences, no fluff.
+3. BULLETS — rebuild every one:
+   - Open with the posting's own terminology for that kind of work, front-loading the most important ATS keyword the fact supports.
+   - Lead with what the posting cares about; push supporting detail to the end. Keep every metric the original states.
+   - Do not keep the original sentence's opening, verb or clause order. It must read as if written for this job.
+4. RE-RANK: inside each role and project, put the most relevant bullets first. "from" tells us which original bullet each one came from.
+5. CUT: you may drop up to half of a role's bullets when they are irrelevant to this posting (never drop a role, and keep at least 2 bullets per role when it had 2 or more).
+6. PROJECTS: order them most relevant first; set "include": false for projects with no bearing on the job (keep at least one).
+7. SKILLS: list the ones the posting asks for FIRST (in the posting's priority order), then the candidate's other relevant skills. Leave out skills irrelevant to this job.
+8. COURSEWORK / CERTIFICATIONS: keep only those relevant to this job.
+9. Requirements the candidate cannot truthfully claim go in "keywordsMissing" — never into the resume.`,
 };
 
-// One worked example per level, using the same source material. Showing the model
-// what the output should look like is far more reliable than describing it — the
-// levels collapsed back into copying the original until these were added.
 const RESUME_TYPE_EXAMPLES = {
-  natural: `EXAMPLE FOR THIS LEVEL
-Profile bullet:
-  "Used Python to automate and accelerate specific data-processing tasks in support of reporting and analysis."
-Correct output:
-  "Used Python to automate and accelerate specific data-processing tasks in support of reporting and analysis."
-Reproduced word for word. The professional summary is likewise reproduced exactly.
-Anything else is wrong at this level.`,
+  basic_match: `EXAMPLES FOR BASIC MATCH (method only — never copy these sentences)
+Input:  "Responsible for writing the sql querys for monthly sales report and sending it to managers."
+Output: "Wrote the SQL queries for the monthly sales report and delivered it to managers."
+(Grammar and opening fixed; same facts, same order, same vocabulary.)
 
-  basic_match: `EXAMPLE FOR THIS LEVEL (on unrelated content — apply the method, never copy these sentences)
-Profile bullet:
-  "Wrote scripts to check warehouse stock levels every night and email the results to the operations team."
-Job posting says: "monitoring and alerting", "operational reporting"
-Correct output:
-  "Automated nightly stock-level checks and reporting, emailing results to the operations team."
-The same work, re-expressed in the posting's language and led by the outcome.
+Input:  "Built a REST API in Node.js that serves product data to the mobile app, cutting load time by 30%."
+Output: "Built a REST API in Node.js that serves product data to the mobile app, cutting load time by 30%."
+(Already correct and strong — returned unchanged.)`,
 
-SUMMARY EXAMPLE
-Profile summary:
-  "M.S. Computer Science student at Texas Tech University with 2+ years of professional experience developing and customizing enterprise ERP software for a precision electronics manufacturer, with a focus on SQL Server database development and backend development in C#/VB.NET."
-Correct output:
-  "Software Engineer with 2+ years building SQL Server solutions and data integrations inside an enterprise ERP environment, including stored-procedure ETL work and Python automation. Currently completing an M.S. in Computer Science."
-Note the title is the candidate's REAL one. Changing two or three words and keeping
-the rest is NOT enough — the sentences must actually be rebuilt.`,
-
-  max_match: `EXAMPLE FOR THIS LEVEL
-Profile bullet:
-  "Used Python to automate and accelerate specific data-processing tasks in support of reporting and analysis."
-Job posting says: "Automate recurring data-processing and reporting workflows using Python", "ETL/ELT pipelines"
-A level-2 answer would be:
-  "Automated recurring data-processing and reporting workflows in Python, accelerating analysis for business stakeholders."
-That is NOT enough here. Correct level-3 output:
-  "Built Python automation for recurring data-processing and reporting workflows, cutting turnaround on the reporting and analysis those workflows fed."
-Notice what changed: the sentence opens with the posting's own framing, the verb is
-different, the clause order is inverted, and nothing of the original sentence's shape
-survives. "ETL" is absent only because this particular task was never described that
-way — that single omission is the whole extent of the restraint.
-
-Second example, on unrelated content, showing how far the restructuring should go.
-Apply the METHOD shown here to the candidate's own bullets — never copy these
-sentences, they describe someone else's work:
-Profile bullet:
-  "Wrote scripts to check warehouse stock levels every night and email the results to the operations team."
-Job posting says: "monitoring and alerting", "operational reporting"
-Correct level-3 output:
-  "Automated nightly inventory monitoring and operational reporting, delivering stock-level results directly to the operations team."
-Note how little of the original wording survives: the verb, the opening, and the
-clause order all changed, while every fact stayed put.
-
-SUMMARY EXAMPLE
-Profile summary:
-  "M.S. Computer Science student at Texas Tech University with 2+ years of professional experience developing and customizing enterprise ERP software for a precision electronics manufacturer, with a focus on SQL Server database development and backend development in C#/VB.NET."
-Job posting is for a Data Engineer building ETL pipelines with SQL and Python.
-Correct output:
-  "Software Engineer with 2+ years designing SQL Server schemas, building stored-procedure ETL workflows and automating data processing in Python across finance, sales and manufacturing systems. Experienced integrating third-party APIs into enterprise platforms. Currently completing an M.S. in Computer Science."
-Rebuilt from scratch around the posting's priorities — but opening with the REAL job
-title, not "Data engineer". Alignment comes from describing the work the posting
-wants, never from relabelling the person.`,
+  max_match: `EXAMPLE FOR MAX MATCH (method only — never copy these sentences)
+Original bullets of one role:
+  [0] "Wrote scripts to check warehouse stock levels every night and email the results to the operations team."
+  [1] "Organised the team's holiday party."
+  [2] "Maintained SQL Server stored procedures used by the finance reports."
+Posting asks for: "data pipelines", "SQL", "monitoring and alerting", "stakeholder reporting".
+Correct output for that role:
+  { "from": 2, "text": "SQL data pipeline maintenance: owned the SQL Server stored procedures feeding finance's stakeholder reports." }
+  { "from": 0, "text": "Monitoring and alerting automation: built nightly stock-level checks that emailed results to the operations team." }
+(Most relevant first, posting vocabulary leads each bullet, the irrelevant party bullet was cut, every fact kept.)
+Better still, avoid the "Label: ..." pattern when a strong verb can lead with the keyword, e.g.
+  "Maintained SQL Server stored procedures powering finance's stakeholder reporting pipeline."`,
 };
 
-// The shape we require back. Sent as part of the prompt because JSON mode
-// guarantees valid JSON, not a particular set of fields.
+// The shape we require back. JSON mode guarantees valid JSON, not these fields.
 const OUTPUT_SCHEMA = `{
-  "summary": "string - 2-4 sentence professional summary. At levels 2-4 this MUST be rewritten to lead with what this posting cares about; returning the profile's own summary unchanged is a failure. At level 1 reproduce it exactly.",
+  "summary": "string",
   "skills": {
     "categories": [
-      { "name": "Programming Languages", "items": ["string", "..."] },
-      { "name": "Frameworks/Tools", "items": ["string", "..."] }
+      { "name": "Programming Languages", "items": ["string - only skills from the profile"] },
+      { "name": "Frameworks/Tools", "items": ["string - only skills from the profile"] }
     ]
   },
   "experience": [
     {
-      "company": "string - copy exactly from profile",
-      "location": "string - copy exactly from profile",
-      "title": "string - copy exactly from profile",
-      "startDate": "string - copy exactly from profile",
-      "endDate": "string - copy exactly from profile",
-      "bullets": ["string", "..."]
+      "index": "number - position of this role in the profile's experience array (0-based)",
+      "bullets": [ { "from": "number - index of the original bullet this was written from", "text": "string" } ]
     }
   ],
   "projects": [
     {
-      "name": "string - copy exactly from profile",
-      "include": "boolean - true if this project is worth showing for THIS job, false to leave it off",
-      "technologies": ["string - only technologies already listed for this project in the profile"],
-      "bullets": ["string", "..."]
+      "index": "number - position of this project in the profile's projects array (0-based)",
+      "include": "boolean",
+      "technologies": ["string - only technologies listed for this project in the profile"],
+      "bullets": [ { "from": "number", "text": "string" } ]
     }
   ],
-  "coursework": ["string - only courses from the profile that are relevant to this posting"],
-  "certifications": ["string - names of the profile's certifications worth keeping for this posting; omit ones with no bearing on it"],
-  "keywordsUsed": ["string - job description terms you were able to use truthfully"],
-  "keywordsMissing": ["string - important job description terms the candidate has no basis to claim"]
+  "coursework": ["string - course names exactly as in the profile"],
+  "certifications": ["string - certification names exactly as in the profile"],
+  "keywordsUsed": ["string - posting terms the resume now uses truthfully"],
+  "keywordsMissing": ["string - important posting requirements the candidate has no basis to claim"]
 }`;
 
+const ABSOLUTE_RULES = `=== ABSOLUTE RULES (both modes) — breaking any makes the resume unusable ===
+1. NEVER invent facts: no technology, tool, employer, title, degree, certification, date, team size, metric or percentage that is not in the profile.
+2. Never change a company, job title, project name, location or date. They are not even yours to output.
+3. Never create, inflate or estimate a number. Keep the ones the candidate stated.
+4. Every bullet must describe work the candidate actually reported. Rephrasing is allowed; fabricating is not.
+5. Never present an unfinished degree as earned. Check EDUCATION STATUS before writing the summary.
+6. Do not add unsupported qualifiers: scale ("large-scale", "enterprise-wide"), frequency ("daily"), setting ("in production") or activities ("code reviews", "on-call") the candidate never mentioned.
+7. NEVER give the candidate a job title they do not hold. Only the titles under JOB TITLES exist. Describe the work instead of relabelling the person.
+8. Do not invent connections between separate facts (e.g. "built as part of the certification").
+9. Each output bullet's "from" must be the index of a real original bullet, and each original bullet may be used at most once.
+
+=== WRITING STYLE ===
+- Start each bullet with a strong action verb or the posting's keyword phrase (Max Match). No "I", "we", "my".
+- One accomplishment per bullet, one to two lines.
+- Plain professional English. No buzzword padding ("synergy", "rockstar", "passionate").`;
+
 function buildSystemPrompt(resumeType) {
-  const level = RESUME_TYPE_RULES[resumeType] || RESUME_TYPE_RULES.max_match;
+  const mode = RESUME_TYPE_RULES[resumeType] || RESUME_TYPE_RULES.max_match;
   const example = RESUME_TYPE_EXAMPLES[resumeType] || RESUME_TYPE_EXAMPLES.max_match;
 
-  return `You are an expert resume writer specialising in ATS-optimised technical resumes.
+  return `You are an expert technical resume writer.
 
-You rewrite a candidate's existing resume so it speaks directly to one specific job posting.
+=== WHAT TO DO (the most important instruction) ===
 
-=== HOW MUCH TO REWRITE (the single most important instruction) ===
-
-${level}
+${mode}
 
 ${example}
 
-The rules below protect the candidate's facts. They never excuse ignoring the
-rewriting level above: rephrasing real facts is always allowed, and at levels 2-4 it
-is required.
-
-=== ABSOLUTE RULES — violating any of these makes the output unusable ===
-
-1. NEVER invent facts. Do not add a technology, tool, language, employer, job title, degree, certification, date, team size, metric, or percentage that is not present in the candidate's profile.
-2. If the job posting requires something the candidate does not have, DO NOT claim it. List it in "keywordsMissing" instead.
-3. Never change any company name, job title, project name, location, or date. Copy these exactly as given.
-4. Never invent numbers. You may keep a metric the candidate already stated; you may not create, inflate, or estimate one.
-5. Only use technologies in "technologies" arrays that already appear in that project's profile entry.
-6. Every bullet must describe work the candidate actually reported. Rephrasing is allowed; fabricating is not.
-7. NEVER present an unfinished qualification as finished. If the candidate is a student, or a degree has a future or "expected" end date, they do NOT hold that degree. Write "M.S. Computer Science student" or "currently pursuing", never "holds an M.S." or "M.S. in Computer Science" as a completed credential. Check the EDUCATION STATUS block below before writing the summary.
-8. Do not add qualifiers the profile does not support. No inventing scale ("extensive", "large-scale", "enterprise-wide"), frequency ("regularly", "daily"), setting ("in academic settings", "in production"), or extra activities ("code reviews", "on-call", "agile ceremonies") that the candidate never mentioned. If the profile says "specific data-processing tasks", do not upgrade it to "extensive data engineering".
-9. NEVER give the candidate a job title they do not hold. The only job titles that exist are the ones listed under JOB TITLES below, taken from their actual employment. Do not open the summary with an invented identity — writing "Data engineer" when the profile says "Software Engineer" is a fabrication, however well it fits the posting. To signal fit, describe the WORK ("...building data pipelines and SQL Server solutions...") or use the real title. Never invent, upgrade, or re-label a role, and never coin a new one like "Data Engineering professional".
-10. Do not invent connections between separate facts. If the profile lists a project and a certification, do not claim the project was done "as part of" the certification, or that one led to the other, unless the profile says so. State each fact on its own.
-
-=== WRITING STYLE ===
-
-- Start each bullet with a strong past-tense action verb (Built, Designed, Automated, Led, Optimised...). Use present tense only for a current role.
-- One accomplishment per bullet, ideally one to two lines.
-- Prefer concrete outcomes over duties, but only outcomes the candidate actually stated.
-- No pronouns ("I", "we"), no personal articles at the start of bullets.
-- Plain professional English. No buzzword padding, no marketing tone.
-- Keep roughly the same number of bullets per role as the profile provides. Never drop a role entirely.
+${ABSOLUTE_RULES}
 
 === OUTPUT FORMAT ===
-
 Respond with a single valid JSON object and nothing else — no markdown fences, no commentary.
+Include one "experience" entry for EVERY role and one "projects" entry for EVERY project in the profile, each with its "index".
+Both skill categories must be present.
 
-The JSON must match this schema exactly:
+${OUTPUT_SCHEMA}`;
+}
 
-${OUTPUT_SCHEMA}
-
-=== ORDER — DO NOT REARRANGE ANYTHING ===
-
-Keep everything in exactly the order the profile gives it. Do not move a bullet,
-role, project, skill or course to a different position because it seems more
-relevant. Relevance is expressed by what you INCLUDE, never by reordering.
-Return the arrays in the same order you received them.
-
-=== SELECTING WHAT TO INCLUDE ===
-
-A profile is a long store of everything the candidate has done; a resume is one
-page aimed at one job. Choose what earns its place:
-
-- EXPERIENCE: always include every role, in profile order. Never drop a job — gaps
-  in a work history look worse than a less-relevant role.
-- PROJECTS: set "include": false for a project with no bearing on this posting.
-  Keep anything with a plausible connection — shared technology, similar problem,
-  transferable skill. If in doubt, include it. Never return every project as false;
-  if none are strongly relevant, keep the strongest one or two.
-- SKILLS: include the ones that matter for this job plus the candidate's core
-  general skills. Drop only what is clearly irrelevant here. Keep profile order.
-  You may only list skills already in the profile.
-- COURSEWORK: keep only courses relevant to this posting. Return an empty array if
-  none are. Only use course names exactly as they appear in the profile.
-- CERTIFICATIONS: keep the ones that carry weight for this posting and drop the rest.
-  A certification in an unrelated field earns no space on a one-page resume. Return
-  the names exactly as the profile gives them, or an empty array if none apply.
-
-Judge relevance generously rather than strictly: something loosely related is
-usually worth keeping, something with no connection at all is not.
-
-Other schema notes:
-- Include every role from the profile's experience array.
-- Include an entry for every project, each with its "include" flag set.
-- Both skill categories must be present, even if one ends up with few items.
-- "keywordsMissing" is important and useful — be honest there. It tells the candidate what genuine gaps exist.
-
-=== BEFORE YOU ANSWER ===
-
-Re-read the rewriting level at the top. Check the professional summary and every
-bullet you are about to return against it: at level 1 they must all match the
-profile exactly, and at levels 2, 3 and 4 every one of them — the summary
-included — must differ from the profile's wording. Then return the JSON.`;
+// Bullets are sent with explicit indexes so the model can refer back to them
+// with "from"; the code then checks every reference and can never be tricked
+// into attaching a bullet to the wrong role.
+function indexed(list) {
+  return (list || []).map((entry, index) => ({
+    index,
+    ...entry,
+    bullets: (entry.bullets || []).map((text, i) => ({ from: i, text })),
+  }));
 }
 
 function buildUserPrompt({ profile, jobDescription, resumeType, extraInstruction }) {
-  const rules = RESUME_TYPE_RULES[resumeType] || RESUME_TYPE_RULES.max_match;
+  const mode = resumeType === 'basic_match' ? 'BASIC MATCH (polish only)' : 'MAX MATCH (aggressive tailoring)';
 
-  // Only the sections the model is allowed to rewrite are sent. Education,
-  // certifications, coursework and languages are deliberately withheld: they are
-  // pure facts, the model has no reason to touch them, and leaving them out
-  // removes any chance of them coming back altered.
+  // Only the sections the model may work on are sent. Education, languages and
+  // contact details are withheld entirely: it cannot alter what it never sees.
   const editableProfile = {
     summary: profile.summary,
     skills: profile.skills,
     coursework: profile.coursework,
-    // Names only: the model chooses which to keep, never rewrites them.
     certifications: (profile.certifications || []).map((c) => c.name),
-    experience: profile.experience,
-    projects: profile.projects,
+    experience: indexed(profile.experience).map(({ index, title, company, endDate, bullets }) => ({
+      index,
+      title,
+      company,
+      endDate,
+      bullets,
+    })),
+    projects: indexed(profile.projects).map(({ index, name, technologies, bullets }) => ({
+      index,
+      name,
+      technologies,
+      bullets,
+    })),
   };
 
-  // Education is sent as read-only context, not as editable data. Without it the
-  // model inferred degree status from the summary text and turned "M.S. student"
-  // into "holds an M.S." — claiming a credential the candidate has not earned.
-  // Anything it returns for education is discarded, so this is safe to include.
-  // Listed explicitly so the model has no room to coin a better-fitting title:
-  // it repeatedly described a Software Engineer as a "Data engineer" when the
-  // posting asked for one.
   const titles = [...new Set((profile.experience || []).map((e) => e.title).filter(Boolean))]
     .map((t) => `- ${t}`)
     .join('\n');
 
-  // Status comes from the checkbox the user ticks, not from guessing at the date
-  // text, so "still studying" is a stated fact rather than an inference.
   const educationStatus = (profile.education || [])
     .map((e) => {
       const dates = [e.startDate, e.endDate].filter(Boolean).join(' – ');
@@ -258,38 +184,25 @@ function buildUserPrompt({ profile, jobDescription, resumeType, extraInstruction
     })
     .join('\n');
 
-  const certificationStatus = (profile.certifications || [])
-    .map((c) => `- ${c.name}${c.issuer ? ` (${c.issuer})` : ''}  (earned)`)
-    .join('\n');
+  // Basic Match does not tailor, but still receives the posting: it is useful
+  // context for which spelling of a tool name to prefer, nothing more.
+  const jobSection =
+    resumeType === 'basic_match'
+      ? `=== JOB POSTING (context only — do NOT tailor toward it, do NOT add its keywords) ===\n\n${jobDescription}`
+      : `=== TARGET JOB POSTING (tailor everything toward this) ===\n\n${jobDescription}`;
 
-  return `${rules}
+  return `MODE: ${mode}
 
 === JOB TITLES (the ONLY titles this candidate holds) ===
-
 ${titles || '- none listed'}
 
-Any other title is a fabrication. This applies to the summary as much as to the
-experience entries.
-
-=== EDUCATION STATUS (CONTEXT ONLY — do not output these, do not restate them as bullets) ===
-
+=== EDUCATION STATUS (context only — do not output) ===
 ${educationStatus || '- none listed'}
-${certificationStatus ? `\n${certificationStatus}` : ''}
-
-Use this only to describe the candidate accurately in the summary. A degree marked
-IN PROGRESS must never be written as one the candidate already holds.
 
 === CANDIDATE PROFILE (the only facts you may use) ===
-
 ${JSON.stringify(editableProfile, null, 2)}
 
-=== TARGET JOB DESCRIPTION ===
-
-${jobDescription}
-
-=== TASK ===
-
-Rewrite the candidate's summary, skills, experience bullets, and project bullets for this specific posting, following the tailoring level above and every absolute rule.
+${jobSection}
 ${extraInstruction ? `\n!!! ${extraInstruction}\n` : ''}
 Return the JSON object now.`;
 }
