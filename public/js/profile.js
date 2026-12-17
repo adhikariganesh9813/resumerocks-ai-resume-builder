@@ -150,6 +150,14 @@ function getSkillCategories() {
   }));
 }
 
+// Highlights the field preset whose categories are all present, so a loaded
+// profile shows where it started from.
+function markMatchingPreset() {
+  const have = new Set(getSkillCategories().map((c) => c.name.toLowerCase()));
+  const match = Object.keys(SKILL_PRESETS).find((key) => SKILL_PRESETS[key].every((n) => have.has(n.toLowerCase())));
+  document.querySelectorAll('.preset-chip').forEach((chip) => chip.classList.toggle('is-active', chip.dataset.preset === match));
+}
+
 function applyPreset(key) {
   const keep = getSkillCategories().filter((c) => c.items.length);
   skillCategoriesEl.innerHTML = '';
@@ -338,6 +346,7 @@ function populateForm(profile) {
   const skills = profile.skills || {};
   skillCategoriesEl.innerHTML = '';
   (skills.categories || []).forEach((c) => addSkillCategory(c.name, c.items));
+  markMatchingPreset();
   const titleSelect = document.getElementById('skills-title');
   titleSelect.value = ['Skills', 'Technical Skills'].includes(skills.title) ? skills.title : '';
   setTags(document.getElementById('coursework'), profile.coursework || []);
@@ -489,6 +498,7 @@ function clearForm() {
   });
   document.getElementById('skills-title').value = '';
   skillCategoriesEl.innerHTML = '';
+  markMatchingPreset();
   setTags(document.getElementById('coursework'), []);
   Object.values(CONTAINER_ID).forEach((id) => {
     document.getElementById(id).innerHTML = '';
