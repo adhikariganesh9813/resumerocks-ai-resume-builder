@@ -25,9 +25,9 @@
     "jsonwebtoken": "^9.0.3",
     "mammoth": "^1.13.1",
     "multer": "^2.5.0",
-    "mysql2": "^3.23.3",
+    "mysql2": "^3.27.0",
     "pdfkit": "^0.19.1",
-    "unpdf": "0.12.1"
+    "unpdf": "1.7.0"
   },
   "engines": {
     "node": ">=20"

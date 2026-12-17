@@ -30,8 +30,12 @@ function userError(message, status = 400) {
 }
 
 async function pdfText(buffer) {
-  // unpdf is ESM-only; a dynamic import works from CommonJS. Pinned to 0.12.x:
-  // newer versions bundle a pdf.js that needs Node 22, and Hostinger runs Node 20.
+  // unpdf is ESM-only; a dynamic import works from CommonJS. Pinned to exactly
+  // 1.7.0: 1.8+ requires Node 22 (Hostinger runs Node 20), 1.5 and earlier 1.x
+  // crash on Node 20, and 0.12.x pulled in canvas 2, whose install-time chain
+  // (node-pre-gyp -> tar, glob) carried 26 security advisories. 1.7.0 only has
+  // an optional peer (@napi-rs/canvas, not installed), which text extraction
+  // does not need. Re-check all of this before changing the version.
   const { extractText, getDocumentProxy } = await import('unpdf');
   const pdf = await getDocumentProxy(new Uint8Array(buffer));
   const { text } = await extractText(pdf, { mergePages: true });
