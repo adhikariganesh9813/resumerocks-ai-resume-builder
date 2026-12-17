@@ -104,6 +104,7 @@ function renderHistory(history) {
       (g) => `<li data-id="${encodeURIComponent(g.id)}">
         <a href="/result.html?id=${encodeURIComponent(g.id)}">
           <span class="history-type">${escapeHtml(TYPE_LABELS[g.resumeType] || g.resumeType)}</span>
+          ${g.matchScore === null || g.matchScore === undefined ? '' : `<span class="history-score" data-tone="${g.matchScore >= 7 ? 'good' : g.matchScore >= 5 ? 'fair' : 'low'}">${Number(g.matchScore).toFixed(1)}/10</span>`}
           <span class="history-date">${escapeHtml(new Date(g.createdAt).toLocaleString())}</span>
           <span class="history-open">Open →</span>
         </a>

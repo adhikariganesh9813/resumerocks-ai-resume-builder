@@ -366,3 +366,18 @@ test('grounding drops invented awards, organizations and publications', () => {
   assert.deepEqual(g.leadership.map((e) => e.organization), ['Nursing Club']);
   assert.deepEqual(g.research.map((r) => r.title), ['Sleep and recovery']);
 });
+
+test('match score: weighted overall, clamping, labels', () => {
+  const { normalizeReport, labelFor } = require('../src/services/matchScore.service')._internal;
+  const r = normalizeReport({ skills: 10, experience: 10, education: 10, keywords: 10, strengths: ['a'], gaps: [], verdict: 'v' });
+  assert.equal(r.overall, 10);
+  assert.equal(r.label, 'Excellent match');
+  const low = normalizeReport({ skills: -3, experience: '2', education: 4, keywords: 1 });
+  assert.deepEqual(low.breakdown, { skills: 0, experience: 2, education: 4, keywords: 1 });
+  assert.equal(low.overall, 1.3);
+  assert.equal(low.label, 'Poor match');
+  assert.deepEqual(low.strengths, []);
+  assert.throws(() => normalizeReport({ skills: 5 }));
+  assert.equal(labelFor(5.5), 'Fair match');
+  assert.equal(labelFor(5.4), 'Weak match');
+});

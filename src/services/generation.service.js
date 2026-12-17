@@ -4,6 +4,7 @@ const deepseek = require('./deepseek.service');
 const resumePrompt = require('../prompts/resume.prompt');
 const coverLetterPrompt = require('../prompts/coverLetter.prompt');
 const { noLongDashesDeep } = require('./dashes');
+const matchScore = require('./matchScore.service');
 
 // Two types (2026-12-16). "natural" and "ultra_match" are retired as inputs; the
 // database enum still lists them so older generations remain readable.
@@ -515,21 +516,33 @@ async function generate(userId, { jobDescription, resumeType }) {
   // letter is written so it cannot copy one from the resume.
   const resume = noLongDashesDeep(stripSources(best.resume));
 
-  const letterResponse = await deepseek.chatJson({
-    system: coverLetterPrompt.SYSTEM_PROMPT,
-    user: coverLetterPrompt.buildUserPrompt({ resume, jobDescription: jd, resumeType }),
-    temperature: resumeType === 'max_match' ? 0.6 : 0.4,
-  });
+  // The letter and the match score both work from the finished resume, so they
+  // run side by side. A failed score never fails the generation: the result
+  // page offers to score it again.
+  const [letterResponse, scored] = await Promise.all([
+    deepseek.chatJson({
+      system: coverLetterPrompt.SYSTEM_PROMPT,
+      user: coverLetterPrompt.buildUserPrompt({ resume, jobDescription: jd, resumeType }),
+      temperature: resumeType === 'max_match' ? 0.6 : 0.4,
+    }),
+    matchScore.scoreResume(resume, jd).catch((err) => {
+      console.warn(`Match score failed: ${err.message}`);
+      return null;
+    }),
+  ]);
   usages.push(letterResponse.usage);
+  if (scored) usages.push(scored.usage);
+  const matchReport = scored ? scored.report : null;
 
   const coverLetter = noLongDashesDeep(normalizeCoverLetter(letterResponse.json, profile));
 
-  // Both documents live in generated_json: they are produced together, replaced
-  // wholesale on each run, and never queried field by field.
+  // Both documents and the score report live in generated_json: they are
+  // produced together, replaced wholesale on each run, and never queried field
+  // by field. The overall score also goes in match_score for the history list.
   const result = await query(
-    `INSERT INTO generations (user_id, profile_id, resume_type, generated_json)
-     VALUES (?, (SELECT id FROM profiles WHERE user_id = ?), ?, ?)`,
-    [userId, userId, resumeType, JSON.stringify({ ...resume, coverLetter })]
+    `INSERT INTO generations (user_id, profile_id, resume_type, generated_json, match_score)
+     VALUES (?, (SELECT id FROM profiles WHERE user_id = ?), ?, ?, ?)`,
+    [userId, userId, resumeType, JSON.stringify({ ...resume, coverLetter, matchReport }), matchReport ? matchReport.overall : null]
   );
 
   const tokens = usages
@@ -537,7 +550,7 @@ async function generate(userId, { jobDescription, resumeType }) {
     .reduce((sum, u) => sum + (u.prompt_tokens || 0) + (u.completion_tokens || 0), 0);
   if (tokens) console.log(`Generation ${result.insertId}: ${tokens} tokens total`);
 
-  return { id: result.insertId, resumeType, resume, coverLetter };
+  return { id: result.insertId, resumeType, resume, coverLetter, matchReport };
 }
 
 async function getGeneration(userId, generationId) {
@@ -562,14 +575,15 @@ async function getGeneration(userId, generationId) {
   // before cover letters existed simply have none.
   // Cleaned on the way out too, so resumes saved before the no-long-dash rule
   // are shown and downloaded without them.
-  const { coverLetter = null, ...resume } = noLongDashesDeep(stored);
+  const { coverLetter = null, matchReport = null, ...resume } = noLongDashesDeep(stored);
 
   return {
     id: row.id,
     resumeType: row.resume_type,
     resume,
     coverLetter,
-    matchScore: row.match_score,
+    matchScore: row.match_score === null ? null : Number(row.match_score),
+    matchReport,
     createdAt: row.created_at,
   };
 }
@@ -585,6 +599,32 @@ async function deleteGeneration(userId, generationId) {
   }
 }
 
+// Scores (or re-scores) a saved generation. The job description is not stored
+// on the server, so the browser sends it back from the tab that generated it.
+async function rescoreGeneration(userId, generationId, jobDescription) {
+  const jd = typeof jobDescription === 'string' ? jobDescription.trim() : '';
+  if (jd.length < 50) badRequest('Paste the job description again to score this resume.');
+  if (jd.length > 20000) badRequest('That job description is too long. Trim it to the role details.');
+
+  const rows = await query('SELECT generated_json FROM generations WHERE id = ? AND user_id = ?', [generationId, userId]);
+  if (!rows.length) {
+    const err = new Error('Generated resume not found.');
+    err.status = 404;
+    throw err;
+  }
+  const stored = typeof rows[0].generated_json === 'string' ? JSON.parse(rows[0].generated_json) : rows[0].generated_json;
+  const { coverLetter, matchReport: _old, ...resume } = stored;
+
+  const { report } = await matchScore.scoreResume(noLongDashesDeep(resume), jd);
+  await query('UPDATE generations SET generated_json = ?, match_score = ? WHERE id = ? AND user_id = ?', [
+    JSON.stringify({ ...stored, matchReport: report }),
+    report.overall,
+    generationId,
+    userId,
+  ]);
+  return report;
+}
+
 async function listGenerations(userId) {
   const rows = await query(
     'SELECT id, resume_type, match_score, created_at FROM generations WHERE user_id = ? ORDER BY id DESC LIMIT 20',
@@ -593,7 +633,7 @@ async function listGenerations(userId) {
   return rows.map((r) => ({
     id: r.id,
     resumeType: r.resume_type,
-    matchScore: r.match_score,
+    matchScore: r.match_score === null ? null : Number(r.match_score),
     createdAt: r.created_at,
   }));
 }
@@ -603,6 +643,7 @@ module.exports = {
   getGeneration,
   listGenerations,
   deleteGeneration,
+  rescoreGeneration,
   RESUME_TYPES,
   // Exported for tests.
   _internal: { normalizeAiOutput, checkedBullets, inventedNumbers, inventedTech, stripLabel, techTerms, wordSimilarity, inventedTitles, stripSources },

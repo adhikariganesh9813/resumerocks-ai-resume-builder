@@ -96,4 +96,13 @@ async function remove(req, res, next) {
   }
 }
 
-module.exports = { generate, getOne, list, download, remove };
+async function rescore(req, res, next) {
+  try {
+    const report = await generationService.rescoreGeneration(req.user.userId, req.params.id, req.body.jobDescription);
+    res.json({ matchReport: report });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { generate, getOne, list, download, remove, rescore };

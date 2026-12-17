@@ -18,7 +18,8 @@ process.env.LINKEDIN_CLIENT_SECRET = 'csecret';
 delete process.env.APP_URL;
 
 const realFetch = global.fetch;
-const calls = { resume: 0, retries: 0, extract: 0, letter: 0 };
+const calls = { resume: 0, retries: 0, extract: 0, letter: 0, score: 0 };
+let scoreMode = 'ok';
 const linkedinMember = { sub: 'li-123', name: 'Lin Kedin', email: 'lin@example.com', email_verified: true };
 
 function json(body, status = 200) {
@@ -77,6 +78,14 @@ function fakeModel(system, user) {
       keywordsUsed: ['SQL', 'Python'],
       keywordsMissing: ['Kubernetes'],
     };
+  }
+
+  if (system.includes('experienced recruiter screening')) {
+    calls.score += 1;
+    assert.ok(user.includes('=== JOB POSTING ===') && user.includes('=== RESUME TO SCORE ==='), 'score prompt has both parts');
+    if (scoreMode === 'fail') throw new Error('score service down');
+    if (scoreMode === 'garbage') return { skills: 'lots' };
+    return { skills: 8, experience: 7.3, education: 12, keywords: 6, strengths: ['Python and SQL pipelines \u2014 match the core duties.'], gaps: ['No Kubernetes shown.'], verdict: 'Strong fit \u2013 add Kubernetes if you have it.' };
   }
 
   if (system.includes('cover letters')) {
@@ -400,6 +409,43 @@ async function step(name, fn) {
     }
     const other = await call('GET', `/api/generate/${maxId}`, { token: liToken });
     assert.equal(other.status, 404, 'another user cannot read it');
+  });
+
+  await step('match score: computed, stored, listed, clean', async () => {
+    const g = await call('GET', `/api/generate/${basicId}`, { token });
+    const r = g.data.matchReport;
+    // experience 7.3 rounds to 7.5, education 12 clamps to 10:
+    // 8*.35 + 7.5*.35 + 10*.1 + 6*.2 = 7.625 -> 7.6
+    assert.deepEqual(r.breakdown, { skills: 8, experience: 7.5, education: 10, keywords: 6 });
+    assert.equal(r.overall, 7.6);
+    assert.equal(r.label, 'Strong match');
+    assert.equal(g.data.matchScore, 7.6);
+    assert.ok(!/[\u2013\u2014]/.test(JSON.stringify(r)), 'no long dashes in the report');
+    const list = await call('GET', '/api/generate', { token });
+    assert.equal(list.data.find((x) => x.id === basicId).matchScore, 7.6);
+    assert.ok(!('matchReport' in g.data.resume), 'report kept out of the resume object');
+  });
+
+  await step('match score: failure never blocks generation; can score again', async () => {
+    const jd = 'Data Engineer at DataCo. Python, SQL, Airflow, Kubernetes. Build pipelines and dashboards for analysts.';
+    for (const mode of ['fail', 'garbage']) {
+      scoreMode = mode;
+      const g = await call('POST', '/api/generate', { token, body: { jobDescription: jd, resumeType: 'basic_match' } });
+      assert.equal(g.status, 201, `${mode}: still generated`);
+      assert.equal(g.data.matchReport, null, `${mode}: no report`);
+      const read = await call('GET', `/api/generate/${g.data.id}`, { token });
+      assert.equal(read.data.matchScore, null);
+      scoreMode = 'ok';
+      assert.equal((await call('POST', `/api/generate/${g.data.id}/score`, { token, body: { jobDescription: 'short' } })).status, 400);
+      assert.equal((await call('POST', `/api/generate/${g.data.id}/score`, { token: liToken, body: { jobDescription: jd } })).status, 404, 'other user');
+      const again = await call('POST', `/api/generate/${g.data.id}/score`, { token, body: { jobDescription: jd } });
+      assert.equal(again.status, 200);
+      assert.equal(again.data.matchReport.overall, 7.6);
+      const after = await call('GET', `/api/generate/${g.data.id}`, { token });
+      assert.equal(after.data.matchScore, 7.6);
+      assert.ok(after.data.coverLetter && after.data.resume.summary, 'documents untouched by re-scoring');
+      await call('DELETE', `/api/generate/${g.data.id}`, { token });
+    }
   });
 
   await step('generated resume and cover letter contain no long dashes', async () => {

@@ -49,6 +49,102 @@ function renderKeywords(resume) {
   }
 }
 
+const MATCH_AREAS = [
+  ['skills', 'Skills'],
+  ['experience', 'Experience'],
+  ['education', 'Education'],
+  ['keywords', 'Keywords'],
+];
+
+function scoreTone(score) {
+  if (score >= 7) return 'good';
+  if (score >= 5) return 'fair';
+  return 'low';
+}
+
+function renderMatch(report) {
+  const card = document.getElementById('match-card');
+  if (!report) return;
+  document.getElementById('match-empty').hidden = true;
+  card.hidden = false;
+  card.dataset.tone = scoreTone(report.overall);
+
+  const ring = document.getElementById('match-ring');
+  const number = document.getElementById('match-number');
+  ring.style.setProperty('--score', report.overall);
+  number.textContent = report.overall.toFixed(1);
+
+  document.getElementById('match-label').textContent = report.label;
+  document.getElementById('match-verdict').textContent = report.verdict || '';
+
+  document.getElementById('match-bars').innerHTML = MATCH_AREAS.map(([key, label]) => {
+    const value = report.breakdown[key];
+    return `<div class="match-bar" data-tone="${scoreTone(value)}">
+      <span class="match-bar-label">${label}</span>
+      <span class="match-bar-track"><span class="match-bar-fill" style="width:${value * 10}%"></span></span>
+      <span class="match-bar-value">${value % 1 ? value.toFixed(1) : value}</span>
+    </div>`;
+  }).join('');
+
+  const list = (boxId, listId, items) => {
+    document.getElementById(boxId).hidden = !items.length;
+    document.getElementById(listId).innerHTML = items.map((t) => `<li>${escapeHtml(t)}</li>`).join('');
+  };
+  list('match-strengths-box', 'match-strengths', report.strengths || []);
+  list('match-gaps-box', 'match-gaps', report.gaps || []);
+}
+
+function savedJobDescription() {
+  try {
+    return sessionStorage.getItem(`resumerocks_jd_${generationId}`);
+  } catch (e) {
+    return null;
+  }
+}
+
+// No score yet (an older application, or scoring failed): offer to score it.
+// The job description is not kept on the server, so it comes from this tab or
+// is pasted again.
+function offerScore() {
+  const box = document.getElementById('match-empty');
+  const actions = document.getElementById('match-empty-actions');
+  const text = document.getElementById('match-empty-text');
+  box.hidden = false;
+
+  const run = async (jd, button) => {
+    button.disabled = true;
+    button.textContent = 'Scoring...';
+    try {
+      const { matchReport } = await api.scoreGeneration(generationId, jd);
+      try {
+        sessionStorage.setItem(`resumerocks_jd_${generationId}`, jd);
+      } catch (e) {}
+      renderMatch(matchReport);
+    } catch (err) {
+      showError(err.message);
+      button.disabled = false;
+      button.textContent = 'Get match score';
+    }
+  };
+
+  const jd = savedJobDescription();
+  if (jd) {
+    text.textContent = 'This application has no match score yet.';
+    actions.innerHTML = '<button type="button" class="btn-primary" id="score-btn">Get match score</button>';
+    document.getElementById('score-btn').addEventListener('click', (e) => run(jd, e.currentTarget));
+  } else {
+    text.textContent = 'Paste the job description to see how well this resume matches it.';
+    actions.innerHTML = `<textarea id="score-jd" rows="3" placeholder="Paste the job description"></textarea>
+      <button type="button" class="btn-primary" id="score-btn">Get match score</button>`;
+    document.getElementById('score-btn').addEventListener('click', (e) => {
+      const value = document.getElementById('score-jd').value.trim();
+      if (value.length < 50) return showError('Paste the full job description (at least 50 characters).');
+      errorBox.hidden = true;
+      run(value, e.currentTarget);
+    });
+  }
+}
+
 // Downloads need the auth header, so they're fetched as a blob rather than
 // opened as a plain link.
 async function download(path, button) {
@@ -117,6 +213,8 @@ downloadButtons.forEach((btn) => {
     const created = new Date(data.createdAt);
     meta.textContent = `${RESUME_TYPE_LABELS[data.resumeType] || data.resumeType} · generated ${created.toLocaleString()}`;
 
+    if (data.matchReport) renderMatch(data.matchReport);
+    else offerScore();
     renderKeywords(data.resume);
     offerOtherType(data.resumeType);
 

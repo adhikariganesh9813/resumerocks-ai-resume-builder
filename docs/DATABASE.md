@@ -65,7 +65,7 @@ One row per "Generate Resume" run — the record of what the AI produced for a g
 |---|---|
 | `resume_type` | The four modes from the product design: `max_match`, `ultra_match`, `basic_match`, `natural` — how aggressively the AI tailors the resume to the JD. |
 | `generated_json` | The AI's structured output (tailored bullets, reordered skills, keyword alignment) stored as JSON rather than normalized into rows. Rationale: this data is generated and replaced wholesale each run, never edited field-by-field or queried by individual sub-fields — normalizing it would add many tables for no real benefit. |
-| `match_score` | Filled in later by the hand-written cosine-similarity feature; nullable because it's computed after generation, not during. |
+| `match_score` | Overall AI match score out of 10 (one decimal), copied from `generated_json.matchReport.overall` so the history list can show it without parsing JSON. Nullable: scoring can fail without failing the generation, and older generations have none until the user scores them from the result page. |
 
 ## Deliberate omissions
 

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/css/style.css?v=13" />
+<link rel="stylesheet" href="/css/style.css?v=14" />
 </head>
 <body>
 
@@ -38,6 +38,40 @@
   </div>
 
   <div class="banner banner-error no-print" id="result-error" hidden></div>
+
+  <section class="match-card no-print" id="match-card" hidden aria-labelledby="match-title">
+    <div class="match-main">
+      <div class="match-ring" id="match-ring" style="--score: 0">
+        <span class="match-number" id="match-number">0</span>
+        <span class="match-outof">/ 10</span>
+      </div>
+      <div class="match-summary">
+        <p class="match-eyebrow" id="match-title">Match score</p>
+        <h2 class="match-label" id="match-label"></h2>
+        <p class="match-verdict" id="match-verdict"></p>
+      </div>
+    </div>
+    <div class="match-bars" id="match-bars"></div>
+    <div class="match-lists">
+      <div class="match-list match-list-good" id="match-strengths-box" hidden>
+        <h3>What matches</h3>
+        <ul id="match-strengths"></ul>
+      </div>
+      <div class="match-list match-list-gap" id="match-gaps-box" hidden>
+        <h3>What the posting wants that your resume doesn't show</h3>
+        <ul id="match-gaps"></ul>
+      </div>
+    </div>
+    <p class="match-note">Scored by AI against this job posting, like a recruiter's first read. Use it as a guide, not a promise.</p>
+  </section>
+
+  <section class="match-card match-card-empty no-print" id="match-empty" hidden>
+    <div>
+      <p class="match-eyebrow">Match score</p>
+      <p class="match-empty-text" id="match-empty-text">This application has no match score yet.</p>
+    </div>
+    <div class="match-empty-actions" id="match-empty-actions"></div>
+  </section>
 
   <div class="keywords no-print" id="keywords" hidden>
     <div class="keyword-group" id="kw-used-group" hidden>
@@ -83,7 +117,7 @@
 
 </main>
 
-<script src="/js/api.js?v=13"></script>
-<script src="/js/result.js?v=13"></script>
+<script src="/js/api.js?v=14"></script>
+<script src="/js/result.js?v=14"></script>
 </body>
 </html>
