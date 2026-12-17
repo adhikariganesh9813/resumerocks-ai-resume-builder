@@ -11,7 +11,7 @@ const { groundInSource } = require('../src/services/import.service');
 const resumePrompt = require('../src/prompts/resume.prompt');
 const { linkedinZip } = require('./fixtures');
 
-const { normalizeAiOutput, checkedBullets, inventedNumbers } = _internal;
+const { normalizeAiOutput, checkedBullets, inventedNumbers, inventedTech, stripLabel, techTerms } = _internal;
 
 const profile = sanitizeProfile({
   personalInfo: { fullName: 'Jane Doe', email: 'jane@example.com' },
@@ -47,6 +47,28 @@ const profile = sanitizeProfile({
 test('inventedNumbers flags numbers absent from the source', () => {
   assert.deepEqual(inventedNumbers('cut time by 40%', 'cut time'), ['40']);
   assert.deepEqual(inventedNumbers('cut time by 35%', 'reducing by 35%'), []);
+});
+
+test('label prefixes are stripped and added technologies are reverted', () => {
+  assert.equal(stripLabel('ETL automation in SQL: built data sync logic.'), 'Built data sync logic.');
+  assert.equal(stripLabel('Built X, cutting time by 35%.'), 'Built X, cutting time by 35%.');
+  const terms = techTerms(profile);
+  assert.deepEqual(inventedTech('Built REST-based ERP sync in C#', 'Built ERP sync in C#', terms), ['rest']);
+  assert.deepEqual(inventedTech('Built RESTful APIs', 'Built REST APIs', terms), []);
+  assert.deepEqual(inventedTech('Led the go-live of the express shipping flow', 'Led go-live of express shipping', terms), []);
+  const out = checkedBullets(
+    [{ from: 0, text: 'Built Airflow-orchestrated data sync between ERP and FedEx, cutting manual work by 60%.' }, { from: 2, text: 'SQL tuning: optimised SQL Server queries, reducing run time by 35%.' }],
+    profile.experience[0].bullets,
+    'max_match',
+    terms
+  );
+  assert.equal(out[0].text, profile.experience[0].bullets[0], 'Airflow was not in the original');
+  assert.equal(out[1].text, 'Optimised SQL Server queries, reducing run time by 35%.');
+});
+
+test('a gap is not also shown as matched', () => {
+  const r = normalizeAiOutput({ keywordsUsed: ['SQL', 'Airflow'], keywordsMissing: ['Production experience with Airflow'] }, profile, 'max_match');
+  assert.deepEqual(r.keywordsUsed, ['SQL']);
 });
 
 test('basic_match keeps every bullet, in order, and reverts drastic or invented rewrites', () => {

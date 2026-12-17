@@ -37,6 +37,49 @@ function words(text) {
     .filter(Boolean);
 }
 
+// Technology words the model might bolt onto a bullet (ordinary English words
+// such as "go", "express" or "spring" are deliberately left out). A rewrite that names one
+// its own original bullet never named is attributing a tool to work that did
+// not use it, so it is reverted. Combined with the candidate's own skills.
+const COMMON_TECH = [
+  'rest', 'restful', 'graphql', 'grpc', 'soap', 'api', 'apis', 'microservices', 'etl', 'elt', 'ci/cd', 'devops',
+  'aws', 'azure', 'gcp', 'google cloud', 'docker', 'kubernetes', 'terraform', 'kafka', 'spark', 'airflow', 'hadoop',
+  'snowflake', 'databricks', 'dbt', 'postgresql', 'postgres', 'mysql', 'mongodb', 'redis', 'elasticsearch',
+  'react', 'angular', 'vue', 'node.js', 'django', 'flask', 'fastapi', 'spring boot', 'java', 'python',
+  'javascript', 'typescript', 'golang', 'c++', 'c#', '.net', 'sql', 'nosql', 'tableau', 'power bi', 'looker',
+  'pandas', 'numpy', 'pytorch', 'tensorflow', 'scikit-learn', 'machine learning', 'llm', 'git', 'linux', 'jenkins',
+];
+
+function techTerms(profile) {
+  const own = [
+    ...(profile.skills.categories || []).flatMap((c) => c.items || []),
+    ...(profile.projects || []).flatMap((p) => p.technologies || []),
+  ];
+  return [...new Set([...COMMON_TECH, ...own.map((t) => t.toLowerCase().trim())])].filter((t) => t.length >= 2);
+}
+
+function mentions(text, term) {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  return new RegExp(`(^|[^a-z0-9+#])${escaped}($|[^a-z0-9+#])`, 'i').test(text);
+}
+
+// REST ~ RESTful, Postgres ~ PostgreSQL, etc. count as the same technology.
+const TECH_ALIASES = [['rest', 'restful'], ['postgres', 'postgresql'], ['node', 'node.js'], ['api', 'apis'], ['gcp', 'google cloud']];
+function inventedTech(text, source, terms) {
+  const src = String(source || '');
+  const sameAs = (t) => [t, ...TECH_ALIASES.filter((g) => g.includes(t)).flat()];
+  return terms.filter((t) => mentions(text, t) && !sameAs(t).some((a) => mentions(src, a)));
+}
+
+// "SQL data pipelines: maintained..." — a keyword label glued onto a sentence.
+// Stripped so the bullet starts with its verb; if what remains is the original
+// sentence, the retry check notices it was not really rewritten.
+function stripLabel(text) {
+  const m = text.match(/^([^.:;]{2,70}):\s+(.+)$/);
+  if (!m) return text;
+  return m[2].charAt(0).toUpperCase() + m[2].slice(1);
+}
+
 // Fraction of words two passages share, ignoring case and punctuation.
 // 1 means the same words in the same quantities, 0 means nothing in common.
 // Deliberately crude: it only has to tell "reworded" from "barely touched".
@@ -190,7 +233,7 @@ function matcher(aiList, nameKey) {
 //                back to the original wording.
 //   max_match:   model's order (most relevant first). Up to half may be cut,
 //                keeping at least two when there were two or more.
-function checkedBullets(aiBullets, originals, resumeType) {
+function checkedBullets(aiBullets, originals, resumeType, terms = []) {
   const list = Array.isArray(aiBullets) ? aiBullets : [];
   const byOriginal = new Map();
   const order = [];
@@ -201,8 +244,9 @@ function checkedBullets(aiBullets, originals, resumeType) {
     if (!text.trim() || from == null || from < 0 || from >= originals.length || byOriginal.has(from)) return;
 
     const original = originals[from];
-    let clean = text.trim();
+    let clean = stripLabel(text.trim());
     if (inventedNumbers(clean, original).length) clean = original;
+    if (inventedTech(clean, original, terms).length) clean = original;
     if (resumeType === 'basic_match' && words(original).length >= 6 && wordSimilarity(clean, original) < 0.3) {
       clean = original;
     }
@@ -234,6 +278,7 @@ function normalizeAiOutput(ai, profile, resumeType) {
 
   const isMax = resumeType === 'max_match';
   const lower = (v) => String(v).trim().toLowerCase();
+  const terms = techTerms(profile);
 
   // Skills: only ones the profile lists can appear. Basic keeps the profile's
   // list untouched; Max takes the model's selection AND order (posting's
@@ -275,7 +320,7 @@ function normalizeAiOutput(ai, profile, resumeType) {
   const findRole = matcher(ai.experience, 'company');
   const experience = profile.experience.map((original, i) => {
     const generated = findRole(i, original);
-    const bullets = checkedBullets(generated && generated.bullets, original.bullets || [], resumeType);
+    const bullets = checkedBullets(generated && generated.bullets, original.bullets || [], resumeType, terms);
     return { ...original, bullets: bullets.map((b) => b.text), sources: bullets.map((b) => b.from) };
   });
 
@@ -291,7 +336,9 @@ function normalizeAiOutput(ai, profile, resumeType) {
       const real = (original.technologies || []).find((o) => lower(o) === lower(t));
       if (real && !allowed.includes(real)) allowed.push(real);
     });
-    const bullets = checkedBullets(generated && generated.bullets, original.bullets || [], resumeType);
+    // A project may mention its own listed technologies even if a bullet did not.
+    const projectTerms = terms.filter((t) => !(original.technologies || []).some((o) => o.toLowerCase() === t));
+    const bullets = checkedBullets(generated && generated.bullets, original.bullets || [], resumeType, projectTerms);
     if (generated && Array.isArray(ai.projects)) aiProjectOrder[i] = ai.projects.indexOf(generated);
     return {
       ...original,
@@ -331,7 +378,13 @@ function normalizeAiOutput(ai, profile, resumeType) {
     experience,
     projects: finalProjects,
     languages: profile.languages,
-    keywordsUsed: isMax ? toStringArray(ai.keywordsUsed) : [],
+    // A term reported as a gap ("production experience with Airflow") is not
+    // also shown as matched, which would contradict it on the result page.
+    keywordsUsed: isMax
+      ? toStringArray(ai.keywordsUsed).filter(
+          (k) => !toStringArray(ai.keywordsMissing).some((m) => mentions(m, lower(k)))
+        )
+      : [],
     keywordsMissing: toStringArray(ai.keywordsMissing),
   };
 }
@@ -528,5 +581,5 @@ module.exports = {
   listGenerations,
   RESUME_TYPES,
   // Exported for tests.
-  _internal: { normalizeAiOutput, checkedBullets, inventedNumbers, wordSimilarity, inventedTitles, stripSources },
+  _internal: { normalizeAiOutput, checkedBullets, inventedNumbers, inventedTech, stripLabel, techTerms, wordSimilarity, inventedTitles, stripSources },
 };

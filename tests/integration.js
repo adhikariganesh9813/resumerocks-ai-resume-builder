@@ -59,7 +59,7 @@ function fakeModel(system, user) {
     // First Max attempt plays safe and copies everything, to exercise the retry.
     const lazy = isMax && !isRetry;
     const rewrite = (b) =>
-      lazy ? b.text : isMax ? `Data pipeline delivery: ${b.text.split(' ').slice(0, 2).join(' ')} for analytics stakeholders` : b.text.replace(/^Responsible for writing/, 'Wrote');
+      lazy ? b.text : isMax ? `Delivered analytics stakeholder outcomes by ${b.text.split(' ').slice(0, 2).join(' ').toLowerCase()} work` : b.text.replace(/^Responsible for writing/, 'Wrote');
     return {
       summary: lazy || !isMax ? profile.summary : 'Software Engineer focused on SQL data pipelines and Python automation.',
       skills: isMax
@@ -371,13 +371,13 @@ async function step(name, fn) {
     assert.equal(calls.retries, before + 1, 'lazy copy triggered exactly one retry');
     const exp = r.data.resume.experience[0];
     assert.equal(exp.bullets.length, 2, 'trimmed to the minimum');
-    assert.match(exp.bullets[0], /^Data pipeline delivery: Tuned SQL/, 'most relevant (last) bullet first');
+    assert.match(exp.bullets[0], /^Delivered analytics stakeholder outcomes by tuned sql/, 'most relevant (last) bullet first');
     assert.deepEqual(r.data.resume.projects.map((p) => p.name), ['Warehouse ETL']);
     assert.deepEqual(r.data.resume.skills.categories[0].items, ['SQL', 'Python']);
     assert.deepEqual(r.data.resume.skills.categories[1].items, ['Airflow']);
     assert.deepEqual(r.data.resume.coursework, ['Databases']);
     assert.match(r.data.resume.summary, /SQL data pipelines/);
-    assert.ok(r.data.html.includes('Data pipeline delivery'));
+    assert.ok(r.data.html.includes('Delivered analytics stakeholder outcomes'));
   });
 
   await step('generate: rejects retired and invalid types', async () => {

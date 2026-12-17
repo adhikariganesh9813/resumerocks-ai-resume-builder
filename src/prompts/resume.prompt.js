@@ -33,7 +33,7 @@ Your job is to make a recruiter and an ATS see this candidate as a strong match 
 1. ANALYSE FIRST: identify the posting's 6-10 most important requirements and their exact wording (tools, methods, domain terms, responsibilities).
 2. SUMMARY: write it from scratch. Open with the candidate's REAL job title (from JOB TITLES) or degree status, then the posting's top requirements the candidate genuinely meets, in the posting's own words. 2-3 sentences, no fluff.
 3. BULLETS — rebuild every one:
-   - Open with the posting's own terminology for that kind of work, front-loading the most important ATS keyword the fact supports.
+   - Start with an action verb, then bring the posting's terminology for that work into the first few words, front-loading the most important ATS keyword the fact genuinely supports.
    - Lead with what the posting cares about; push supporting detail to the end. Keep every metric the original states.
    - Do not keep the original sentence's opening, verb or clause order. It must read as if written for this job.
 4. RE-RANK: inside each role and project, put the most relevant bullets first. "from" tells us which original bullet each one came from.
@@ -61,11 +61,15 @@ Original bullets of one role:
   [2] "Maintained SQL Server stored procedures used by the finance reports."
 Posting asks for: "data pipelines", "SQL", "monitoring and alerting", "stakeholder reporting".
 Correct output for that role:
-  { "from": 2, "text": "SQL data pipeline maintenance: owned the SQL Server stored procedures feeding finance's stakeholder reports." }
-  { "from": 0, "text": "Monitoring and alerting automation: built nightly stock-level checks that emailed results to the operations team." }
-(Most relevant first, posting vocabulary leads each bullet, the irrelevant party bullet was cut, every fact kept.)
-Better still, avoid the "Label: ..." pattern when a strong verb can lead with the keyword, e.g.
-  "Maintained SQL Server stored procedures powering finance's stakeholder reporting pipeline."`,
+  { "from": 2, "text": "Maintained the SQL Server stored procedures behind finance's stakeholder reporting." }
+  { "from": 0, "text": "Automated nightly stock-level monitoring, alerting the operations team with emailed results." }
+(Most relevant first; each sentence rebuilt around the posting's vocabulary; the irrelevant bullet cut; every fact kept, nothing added.)
+
+WRONG — never do this:
+  "SQL data pipelines: maintained SQL Server stored procedures used by the finance reports."
+  (A keyword label stuck in front of the original sentence is not a rewrite.)
+  "Maintained REST-based SQL Server stored procedures..."
+  (REST was never mentioned in that bullet — adding a technology is fabrication.)`,
 };
 
 // The shape we require back. JSON mode guarantees valid JSON, not these fields.
@@ -107,9 +111,11 @@ const ABSOLUTE_RULES = `=== ABSOLUTE RULES (both modes) — breaking any makes t
 7. NEVER give the candidate a job title they do not hold. Only the titles under JOB TITLES exist. Describe the work instead of relabelling the person.
 8. Do not invent connections between separate facts (e.g. "built as part of the certification").
 9. Each output bullet's "from" must be the index of a real original bullet, and each original bullet may be used at most once.
+10. A bullet may only name technologies, tools and methods its own original bullet names. Never add one from the posting or from another role/project (no adding "REST", "Airflow", "ETL" to a bullet that did not mention it).
+11. In the summary, attribute a technology to work experience only if a work-experience bullet names it; technologies that appear only in projects must be described as project work.
 
 === WRITING STYLE ===
-- Start each bullet with a strong action verb or the posting's keyword phrase (Max Match). No "I", "we", "my".
+- Every bullet is a sentence that starts with a strong action verb (past tense; present only for a current role). Never start with a "Label:" or "Keyword phrase:" prefix. No "I", "we", "my".
 - One accomplishment per bullet, one to two lines.
 - Plain professional English. No buzzword padding ("synergy", "rockstar", "passionate").`;
 
