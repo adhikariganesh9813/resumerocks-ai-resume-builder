@@ -60,11 +60,11 @@ RULES
 3. Experience: one entry per role. If one company lists several titles, make one entry per title. Ignore LinkedIn's computed durations like "(2 years 3 months)".
 4. Dates: keep the month and year as written ("September 2023"). Use "Present" for current roles.
 5. Skills: sort each skill into exactly one of the two lists. Do not add skills that are only implied.
-6. Languages (spoken languages, not programming): map LinkedIn levels — "Native or bilingual" -> Native, "Full professional" -> Fluent, "Professional working" -> Business, "Limited working" -> Intermediate, "Elementary" -> Basic.
+6. Languages (spoken languages, not programming): map LinkedIn levels - "Native or bilingual" -> Native, "Full professional" -> Fluent, "Professional working" -> Business, "Limited working" -> Intermediate, "Elementary" -> Basic.
 7. LinkedIn PDFs have a sidebar ("Contact", "Top Skills", "Languages", "Certifications", "Honors-Awards") followed by the main profile, and page footers like "Page 1 of 3". Use the sidebar data, ignore page footers.
 8. Ignore recommendations, volunteer causes, interests and anything that is not resume data.
 
-Respond with a single valid JSON object matching this schema exactly — no markdown, no commentary:
+Respond with a single valid JSON object matching this schema exactly - no markdown, no commentary:
 
 ${OUTPUT_SCHEMA}`;
 

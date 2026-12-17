@@ -61,7 +61,7 @@ function fakeModel(system, user) {
     const rewrite = (b) =>
       lazy ? b.text : isMax ? `Delivered analytics stakeholder outcomes by ${b.text.split(' ').slice(0, 2).join(' ').toLowerCase()} work` : b.text.replace(/^Responsible for writing/, 'Wrote');
     return {
-      summary: lazy || !isMax ? profile.summary : 'Software Engineer focused on SQL data pipelines and Python automation.',
+      summary: lazy || !isMax ? profile.summary : 'Software Engineer \u2014 focused on SQL data pipelines and Python automation.',
       skills: isMax
         ? { categories: [{ name: 'Frameworks/Tools', items: ['Airflow', 'Kubernetes'] }, { name: 'Programming Languages', items: ['SQL', 'Python'] }] }
         : profile.skills,
@@ -81,8 +81,8 @@ function fakeModel(system, user) {
 
   if (system.includes('cover letters')) {
     calls.letter += 1;
-    assert.ok(user.includes('GAPS — DO NOT CLAIM'), 'cover letter receives the gaps list');
-    return { companyName: 'DataCo', roleTitle: 'Data Engineer', greeting: 'Dear Hiring Manager,', paragraphs: ['One.', 'Two.', 'Three.', 'Four.'], closing: 'Sincerely,' };
+    assert.ok(user.includes('GAPS - DO NOT CLAIM'), 'cover letter receives the gaps list');
+    return { companyName: 'DataCo', roleTitle: 'Data Engineer', greeting: 'Dear Hiring Manager,', paragraphs: ['One \u2014 with a long dash.', 'Two \u2013 and another.', 'Three.', 'Four.'], closing: 'Sincerely,' };
   }
   throw new Error('Unexpected prompt');
 }
@@ -400,6 +400,24 @@ async function step(name, fn) {
     }
     const other = await call('GET', `/api/generate/${maxId}`, { token: liToken });
     assert.equal(other.status, 404, 'another user cannot read it');
+  });
+
+  await step('generated resume and cover letter contain no long dashes', async () => {
+    for (const id of [basicId, maxId]) {
+      const g = await call('GET', `/api/generate/${id}`, { token });
+      assert.ok(!/[\u2012-\u2015]/.test(JSON.stringify(g.data)), `generation ${id} has a long dash`);
+    }
+    const g = await call('GET', `/api/generate/${maxId}`, { token });
+    assert.ok(g.data.coverLetter.paragraphs[0].startsWith('One, with a long dash'), g.data.coverLetter.paragraphs[0]);
+    // Saved before this rule existed: still shown without long dashes.
+    const r = await query("SELECT id FROM profiles WHERE user_id = (SELECT id FROM users WHERE email='pw@example.com')");
+    const legacy = { personalInfo: { fullName: 'Jane Doe' }, summary: 'Engineer \u2014 builds data tools.', skills: { categories: [] }, education: [], certifications: [], coursework: [], experience: [{ company: 'Acme', title: 'Engineer', startDate: 'Jan 2020', endDate: 'Present', bullets: ['Cut costs \u2014 by 20%.'] }], projects: [], languages: [], coverLetter: { greeting: 'Dear Hiring Manager,', paragraphs: ['I build tools \u2013 fast.'], closing: 'Sincerely,' } };
+    const ins = await query("INSERT INTO generations (user_id, profile_id, resume_type, generated_json) VALUES ((SELECT id FROM users WHERE email='pw@example.com'), ?, 'max_match', ?)", [r[0].id, JSON.stringify(legacy)]);
+    const old = await call('GET', `/api/generate/${ins.insertId}`, { token });
+    assert.ok(!/[\u2012-\u2015]/.test(JSON.stringify(old.data)), 'older saved generation still has a long dash');
+    for (const path of ['resume/pdf', 'cover/docx']) {
+      assert.equal((await call('GET', `/api/generate/${ins.insertId}/download/${path}`, { token })).status, 200, path);
+    }
   });
 
   await step('delete a generation: owner only', async () => {

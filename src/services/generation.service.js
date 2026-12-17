@@ -3,6 +3,7 @@ const profileService = require('./profile.service');
 const deepseek = require('./deepseek.service');
 const resumePrompt = require('../prompts/resume.prompt');
 const coverLetterPrompt = require('../prompts/coverLetter.prompt');
+const { noLongDashesDeep } = require('./dashes');
 
 // Two types (2026-12-16). "natural" and "ultra_match" are retired as inputs; the
 // database enum still lists them so older generations remain readable.
@@ -473,8 +474,8 @@ async function generate(userId, { jobDescription, resumeType }) {
     if (resumeType === 'max_match' && best.unchanged) {
       problems.push(
         `${best.unchanged} of ${best.total} items (summary and bullets) came back almost identical to the ` +
-          'original. This is MAX MATCH: rebuild every one around the posting — new opening, posting ' +
-          'keywords first, different clause order — keeping every fact.'
+          'original. This is MAX MATCH: rebuild every one around the posting: new opening, posting ' +
+          'keywords first, different clause order, keeping every fact.'
       );
     }
     if (best.titles.length) {
@@ -505,7 +506,9 @@ async function generate(userId, { jobDescription, resumeType }) {
     best = { ...best, resume: { ...best.resume, summary: profile.summary }, titles: [] };
   }
 
-  const resume = stripSources(best.resume);
+  // No long dashes in anything we produce (see dashes.js). Cleaned before the
+  // letter is written so it cannot copy one from the resume.
+  const resume = noLongDashesDeep(stripSources(best.resume));
 
   const letterResponse = await deepseek.chatJson({
     system: coverLetterPrompt.SYSTEM_PROMPT,
@@ -514,7 +517,7 @@ async function generate(userId, { jobDescription, resumeType }) {
   });
   usages.push(letterResponse.usage);
 
-  const coverLetter = normalizeCoverLetter(letterResponse.json, profile);
+  const coverLetter = noLongDashesDeep(normalizeCoverLetter(letterResponse.json, profile));
 
   // Both documents live in generated_json: they are produced together, replaced
   // wholesale on each run, and never queried field by field.
@@ -552,7 +555,9 @@ async function getGeneration(userId, generationId) {
   // The cover letter is stored alongside the resume fields; split them back out
   // so callers get the same shape `generate()` returns. Generations created
   // before cover letters existed simply have none.
-  const { coverLetter = null, ...resume } = stored;
+  // Cleaned on the way out too, so resumes saved before the no-long-dash rule
+  // are shown and downloaded without them.
+  const { coverLetter = null, ...resume } = noLongDashesDeep(stored);
 
   return {
     id: row.id,

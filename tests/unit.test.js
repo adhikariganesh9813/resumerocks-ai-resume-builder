@@ -9,6 +9,8 @@ const { sanitizeProfile, normalizeProficiency } = require('../src/services/profi
 const { parseLinkedInExport, parseCsv, toBullets, formatDate } = require('../src/services/linkedinExport.service');
 const { groundInSource } = require('../src/services/import.service');
 const resumePrompt = require('../src/prompts/resume.prompt');
+const coverLetterPrompt = require('../src/prompts/coverLetter.prompt');
+const { noLongDashes, noLongDashesDeep } = require('../src/services/dashes');
 const { linkedinZip } = require('./fixtures');
 
 const { normalizeAiOutput, checkedBullets, inventedNumbers, inventedTech, stripLabel, techTerms } = _internal;
@@ -238,3 +240,24 @@ test('AI extraction results are grounded in the source text', () => {
   assert.deepEqual(g.skills.categories[1].items, ['Airflow']);
 });
 
+test('noLongDashes: removes em and en dashes from generated text', () => {
+  assert.equal(noLongDashes('Built the API \u2014 cutting latency by 40%.'), 'Built the API, cutting latency by 40%.');
+  assert.equal(noLongDashes('Jan 2020 \u2013 Present'), 'Jan 2020 - Present');
+  assert.equal(noLongDashes('June 2021 \u2013 May 2023'), 'June 2021 - May 2023');
+  assert.equal(noLongDashes('2019\u20132021'), '2019-2021');
+  assert.equal(noLongDashes('10\u201320% faster'), '10-20% faster');
+  assert.equal(noLongDashes('Data\u2013driven reporting'), 'Data-driven reporting');
+  assert.equal(noLongDashes('\u2014 Led the team'), 'Led the team');
+  assert.equal(noLongDashes('Python, SQL \u2014 and Go.'), 'Python, SQL, and Go.');
+  assert.equal(noLongDashes('no dash here'), 'no dash here');
+  assert.equal(noLongDashes(42), 42);
+  const deep = noLongDashesDeep({ a: ['x \u2014 y', { b: '2019\u20132021' }], n: 5, z: null });
+  assert.deepEqual(deep, { a: ['x, y', { b: '2019-2021' }], n: 5, z: null });
+});
+
+test('prompts tell the model not to use long dashes, and contain none', () => {
+  const resumeSystem = resumePrompt.buildSystemPrompt('max_match') + resumePrompt.buildSystemPrompt('basic_match');
+  assert.match(resumeSystem, /NEVER use em dashes or en dashes/);
+  assert.match(coverLetterPrompt.SYSTEM_PROMPT, /NEVER use em dashes or en dashes/);
+  assert.ok(!/[\u2013\u2014]/.test(resumeSystem + coverLetterPrompt.SYSTEM_PROMPT));
+});
