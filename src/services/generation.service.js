@@ -37,12 +37,14 @@ function words(text) {
     .filter(Boolean);
 }
 
-// Technology words the model might bolt onto a bullet (ordinary English words
-// such as "go", "express" or "spring" are deliberately left out). A rewrite that names one
+// Named technologies the model might bolt onto a bullet. Descriptive terms for
+// kinds of work ("ETL", "data pipeline", "API integration") are NOT listed: Max
+// Match may use them where they honestly describe the work. Ordinary English
+// words such as "go", "express" or "spring" are left out too. A rewrite that names one
 // its own original bullet never named is attributing a tool to work that did
 // not use it, so it is reverted. Combined with the candidate's own skills.
 const COMMON_TECH = [
-  'rest', 'restful', 'graphql', 'grpc', 'soap', 'api', 'apis', 'microservices', 'etl', 'elt', 'ci/cd', 'devops',
+  'rest', 'restful', 'graphql', 'grpc', 'soap', 'microservices', 'ci/cd',
   'aws', 'azure', 'gcp', 'google cloud', 'docker', 'kubernetes', 'terraform', 'kafka', 'spark', 'airflow', 'hadoop',
   'snowflake', 'databricks', 'dbt', 'postgresql', 'postgres', 'mysql', 'mongodb', 'redis', 'elasticsearch',
   'react', 'angular', 'vue', 'node.js', 'django', 'flask', 'fastapi', 'spring boot', 'java', 'python',
@@ -64,7 +66,7 @@ function mentions(text, term) {
 }
 
 // REST ~ RESTful, Postgres ~ PostgreSQL, etc. count as the same technology.
-const TECH_ALIASES = [['rest', 'restful'], ['postgres', 'postgresql'], ['node', 'node.js'], ['api', 'apis'], ['gcp', 'google cloud']];
+const TECH_ALIASES = [['rest', 'restful'], ['postgres', 'postgresql'], ['gcp', 'google cloud']];
 function inventedTech(text, source, terms) {
   const src = String(source || '');
   const sameAs = (t) => [t, ...TECH_ALIASES.filter((g) => g.includes(t)).flat()];

@@ -30,18 +30,21 @@ Your job is to make the candidate's OWN resume clean and professional. You are N
 
   max_match: `MODE: MAX MATCH — AGGRESSIVE TAILORING (a recruiter-grade rewrite aimed at this one posting).
 Your job is to make a recruiter and an ATS see this candidate as a strong match for THIS job, using only true facts.
-1. ANALYSE FIRST: identify the posting's 6-10 most important requirements and their exact wording (tools, methods, domain terms, responsibilities).
-2. SUMMARY: write it from scratch. Open with the candidate's REAL job title (from JOB TITLES) or degree status, then the posting's top requirements the candidate genuinely meets, in the posting's own words. 2-3 sentences, no fluff.
-3. BULLETS — rebuild every one:
-   - Start with an action verb, then bring the posting's terminology for that work into the first few words, front-loading the most important ATS keyword the fact genuinely supports.
-   - Lead with what the posting cares about; push supporting detail to the end. Keep every metric the original states.
-   - Do not keep the original sentence's opening, verb or clause order. It must read as if written for this job.
-4. RE-RANK: inside each role and project, put the most relevant bullets first. "from" tells us which original bullet each one came from.
-5. CUT: you may drop up to half of a role's bullets when they are irrelevant to this posting (never drop a role, and keep at least 2 bullets per role when it had 2 or more).
-6. PROJECTS: order them most relevant first; set "include": false for projects with no bearing on the job (keep at least one).
-7. SKILLS: list the ones the posting asks for FIRST (in the posting's priority order), then the candidate's other relevant skills. Leave out skills irrelevant to this job.
-8. COURSEWORK / CERTIFICATIONS: keep only those relevant to this job.
-9. Requirements the candidate cannot truthfully claim go in "keywordsMissing" — never into the resume.`,
+1. ANALYSE FIRST: list (for yourself) the posting's 6-10 most important requirements in its exact wording.
+2. REFRAME IN THE POSTING'S LANGUAGE — this is the core of Max Match and you must do it boldly:
+   Describe each piece of real work using the posting's vocabulary for that KIND of work whenever it is an accurate description.
+   Allowed and expected, when true: automated data movement between systems -> "ETL / data pipelines"; scheduled scripts -> "batch processing";
+   integrations with external services -> "API integrations"; owning a feature end to end -> "backend services"; reports for departments -> "stakeholder reporting".
+   NOT allowed: naming a specific tool, product, language or platform the original bullet does not name (Airflow, Spark, PostgreSQL, GCP, REST, Kubernetes...).
+3. REBUILD EVERY BULLET: action verb first, then the posting's terminology within the first few words, then the candidate's concrete facts and metrics.
+   Change the verb, the opening and the clause order. A reader must not recognise the original sentence. Lightly edited originals are a failure in this mode.
+4. RE-RANK: inside each role and project, most relevant bullets first ("from" records which original each came from).
+5. CUT: drop up to half of a role's bullets when they are irrelevant to this posting (never drop a role; keep at least 2 bullets when it had 2 or more).
+6. SUMMARY: write it from scratch, 2-3 sentences, opening with the candidate's REAL job title (from JOB TITLES) or degree status, then the posting's top requirements the candidate genuinely meets, in the posting's words. Never mention anything you put in "keywordsMissing".
+7. PROJECTS: order most relevant first; set "include": false for projects with no bearing on the job (keep at least one).
+8. SKILLS: the ones the posting asks for FIRST (in the posting's priority order), then other relevant ones. Leave out skills irrelevant to this job.
+9. COURSEWORK / CERTIFICATIONS: keep only those relevant to this job.
+10. Requirements the candidate cannot truthfully claim go in "keywordsMissing" — never into the resume.`,
 };
 
 const RESUME_TYPE_EXAMPLES = {
@@ -55,21 +58,22 @@ Output: "Built a REST API in Node.js that serves product data to the mobile app,
 (Already correct and strong — returned unchanged.)`,
 
   max_match: `EXAMPLE FOR MAX MATCH (method only — never copy these sentences)
+Posting asks for: "data pipelines", "SQL", "monitoring and alerting", "stakeholder reporting", "Airflow".
 Original bullets of one role:
   [0] "Wrote scripts to check warehouse stock levels every night and email the results to the operations team."
   [1] "Organised the team's holiday party."
   [2] "Maintained SQL Server stored procedures used by the finance reports."
-Posting asks for: "data pipelines", "SQL", "monitoring and alerting", "stakeholder reporting".
 Correct output for that role:
-  { "from": 2, "text": "Maintained the SQL Server stored procedures behind finance's stakeholder reporting." }
-  { "from": 0, "text": "Automated nightly stock-level monitoring, alerting the operations team with emailed results." }
-(Most relevant first; each sentence rebuilt around the posting's vocabulary; the irrelevant bullet cut; every fact kept, nothing added.)
+  { "from": 2, "text": "Maintained the SQL data pipeline behind finance's stakeholder reporting, owning the SQL Server stored procedures that feed it." }
+  { "from": 0, "text": "Built nightly monitoring and alerting for warehouse stock levels, delivering automated results to the operations team." }
+Why it is right: most relevant first; the posting's words ("SQL data pipeline", "stakeholder reporting", "monitoring and alerting")
+lead each sentence because they truly describe the work; every fact kept; the irrelevant bullet cut; Airflow NOT mentioned
+because the candidate never used it (it belongs in keywordsMissing).
 
-WRONG — never do this:
-  "SQL data pipelines: maintained SQL Server stored procedures used by the finance reports."
-  (A keyword label stuck in front of the original sentence is not a rewrite.)
-  "Maintained REST-based SQL Server stored procedures..."
-  (REST was never mentioned in that bullet — adding a technology is fabrication.)`,
+WRONG — never do these:
+  "SQL data pipelines: maintained SQL Server stored procedures used by the finance reports."   (label glued onto the original)
+  "Maintained SQL Server stored procedures used by finance reports."                           (barely changed)
+  "Orchestrated Airflow pipelines for finance reporting."                                    (tool the candidate never used)`,
 };
 
 // The shape we require back. JSON mode guarantees valid JSON, not these fields.
@@ -111,7 +115,7 @@ const ABSOLUTE_RULES = `=== ABSOLUTE RULES (both modes) — breaking any makes t
 7. NEVER give the candidate a job title they do not hold. Only the titles under JOB TITLES exist. Describe the work instead of relabelling the person.
 8. Do not invent connections between separate facts (e.g. "built as part of the certification").
 9. Each output bullet's "from" must be the index of a real original bullet, and each original bullet may be used at most once.
-10. A bullet may only name technologies, tools and methods its own original bullet names. Never add one from the posting or from another role/project (no adding "REST", "Airflow", "ETL" to a bullet that did not mention it).
+10. A bullet may only NAME the specific technologies, tools, languages and platforms its own original bullet names. Never add one from the posting or from another role/project (no adding "REST", "Airflow", "PostgreSQL" to a bullet that did not mention it). Describing the kind of work in the posting's words is different and allowed when accurate (see the mode rules).
 11. In the summary, attribute a technology to work experience only if a work-experience bullet names it; technologies that appear only in projects must be described as project work.
 
 === WRITING STYLE ===
