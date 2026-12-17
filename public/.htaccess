@@ -1,0 +1,9 @@
+# Hostinger's web server serves files in public/ directly, before Node sees the
+# request, so cache headers for them are set here (Express sets the same for
+# anything it serves itself). HTML must be revalidated on every visit, or
+# browsers keep an old page with old ?v= asset links after a deploy.
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
