@@ -105,6 +105,9 @@ const CONTAINER_ID = {
   experience: 'experience-list',
   project: 'projects-list',
   language: 'languages-list',
+  leadership: 'leadership-list',
+  award: 'awards-list',
+  research: 'research-list',
 };
 
 document.querySelectorAll('[data-add]').forEach((btn) => {
@@ -114,10 +117,92 @@ document.querySelectorAll('[data-add]').forEach((btn) => {
   });
 });
 
-// ---------- Skills / coursework tag inputs (static, not templated) ----------
+// ---------- Skills: field presets and categories the user names ----------
 
-initTagInput(document.getElementById('skills-programming'));
-initTagInput(document.getElementById('skills-frameworks'));
+// A starting point per field. Applying one never deletes a skill: categories
+// that already have skills stay, empty ones are replaced by the preset's.
+const SKILL_PRESETS = {
+  tech: ['Programming Languages', 'Frameworks/Tools'],
+  business: ['Software & Tools', 'Analytics', 'Business Skills'],
+  healthcare: ['Clinical Skills', 'Medical Software'],
+  design: ['Design Tools', 'Creative Skills'],
+  education: ['Teaching Skills', 'Classroom Technology'],
+  general: ['Skills'],
+};
+
+const skillCategoriesEl = document.getElementById('skill-categories');
+
+function addSkillCategory(name, items) {
+  const node = document.getElementById('skill-category-template').content.firstElementChild.cloneNode(true);
+  node.querySelector('.skill-category-name').value = name || '';
+  node.querySelector('.btn-remove').addEventListener('click', () => node.remove());
+  const tagInput = node.querySelector('.tag-input');
+  initTagInput(tagInput);
+  setTags(tagInput, items || []);
+  skillCategoriesEl.appendChild(node);
+  return node;
+}
+
+function getSkillCategories() {
+  return Array.from(skillCategoriesEl.querySelectorAll('.skill-category')).map((node) => ({
+    name: node.querySelector('.skill-category-name').value.trim(),
+    items: getTags(node.querySelector('.tag-input')),
+  }));
+}
+
+function applyPreset(key) {
+  const keep = getSkillCategories().filter((c) => c.items.length);
+  skillCategoriesEl.innerHTML = '';
+  keep.forEach((c) => addSkillCategory(c.name, c.items));
+  const have = new Set(keep.map((c) => c.name.toLowerCase()));
+  SKILL_PRESETS[key].filter((name) => !have.has(name.toLowerCase())).forEach((name) => addSkillCategory(name, []));
+  document.querySelectorAll('.preset-chip').forEach((chip) => chip.classList.toggle('is-active', chip.dataset.preset === key));
+  const first = skillCategoriesEl.querySelector('.skill-category .tag-entry');
+  if (first) first.focus();
+}
+
+document.querySelectorAll('.preset-chip').forEach((chip) =>
+  chip.addEventListener('click', () => applyPreset(chip.dataset.preset))
+);
+document.getElementById('add-skill-category').addEventListener('click', () => {
+  addSkillCategory('', []).querySelector('.skill-category-name').focus();
+});
+
+// ---------- Optional sections (shown once added or when they have entries) ----------
+
+const OPTIONAL_SECTIONS = {
+  leadership: { card: 'leadership-card', list: 'leadership-list', template: 'leadership-template' },
+  research: { card: 'research-card', list: 'research-list', template: 'research-template' },
+  awards: { card: 'awards-card', list: 'awards-list', template: 'award-template' },
+};
+
+function refreshAddSectionCard() {
+  const buttons = document.querySelectorAll('.add-section-btn');
+  buttons.forEach((btn) => {
+    btn.hidden = !document.getElementById(OPTIONAL_SECTIONS[btn.dataset.section].card).hidden;
+  });
+  document.getElementById('add-section-card').hidden = Array.from(buttons).every((b) => b.hidden);
+}
+
+function showSection(key, { addEntry: withEntry = false, focus = false } = {}) {
+  const cfg = OPTIONAL_SECTIONS[key];
+  const card = document.getElementById(cfg.card);
+  card.hidden = false;
+  if (withEntry && !document.querySelector(`#${cfg.list} .entry-card`)) addEntry(cfg.list, cfg.template);
+  refreshAddSectionCard();
+  if (focus) {
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const input = card.querySelector('.entry-card input');
+    if (input) setTimeout(() => input.focus({ preventScroll: true }), 350);
+  }
+}
+
+document.querySelectorAll('.add-section-btn').forEach((btn) =>
+  btn.addEventListener('click', () => showSection(btn.dataset.section, { addEntry: true, focus: true }))
+);
+
+// ---------- Coursework tag input (static, not templated) ----------
+
 initTagInput(document.getElementById('coursework'));
 
 // ---------- Serialize form -> ResumeProfile JSON ----------
@@ -141,13 +226,12 @@ function serializeForm() {
       location: document.getElementById('location').value.trim(),
       linkedin: document.getElementById('linkedin').value.trim(),
       github: document.getElementById('github').value.trim(),
+      website: document.getElementById('website').value.trim(),
     },
     summary: document.getElementById('summary').value.trim(),
     skills: {
-      categories: [
-        { name: 'Programming Languages', items: getTags(document.getElementById('skills-programming')) },
-        { name: 'Frameworks/Tools', items: getTags(document.getElementById('skills-frameworks')) },
-      ],
+      title: document.getElementById('skills-title').value,
+      categories: getSkillCategories(),
     },
     education: [],
     certifications: [],
@@ -155,6 +239,9 @@ function serializeForm() {
     experience: [],
     projects: [],
     languages: [],
+    leadership: [],
+    awards: [],
+    research: [],
   };
 
   document.querySelectorAll('#education-list .entry-card').forEach((card) => {
@@ -203,6 +290,35 @@ function serializeForm() {
     });
   });
 
+  document.querySelectorAll('#leadership-list .entry-card').forEach((card) => {
+    profile.leadership.push({
+      organization: fieldValue(card, 'organization'),
+      role: fieldValue(card, 'role'),
+      location: fieldValue(card, 'location'),
+      startDate: fieldValue(card, 'startDate'),
+      endDate: fieldValue(card, 'endDate'),
+      bullets: getBullets(card),
+    });
+  });
+
+  document.querySelectorAll('#awards-list .entry-card').forEach((card) => {
+    profile.awards.push({
+      name: fieldValue(card, 'name'),
+      issuer: fieldValue(card, 'issuer'),
+      date: fieldValue(card, 'date'),
+    });
+  });
+
+  document.querySelectorAll('#research-list .entry-card').forEach((card) => {
+    profile.research.push({
+      title: fieldValue(card, 'title'),
+      venue: fieldValue(card, 'venue'),
+      date: fieldValue(card, 'date'),
+      link: fieldValue(card, 'link'),
+      bullets: getBullets(card),
+    });
+  });
+
   return profile;
 }
 
@@ -216,13 +332,14 @@ function populateForm(profile) {
   document.getElementById('location').value = p.location || '';
   document.getElementById('linkedin').value = p.linkedin || '';
   document.getElementById('github').value = p.github || '';
+  document.getElementById('website').value = p.website || '';
   document.getElementById('summary').value = profile.summary || '';
 
-  const categories = (profile.skills && profile.skills.categories) || [];
-  const programming = categories.find((c) => c.name === 'Programming Languages');
-  const frameworks = categories.find((c) => c.name === 'Frameworks/Tools');
-  setTags(document.getElementById('skills-programming'), programming ? programming.items : []);
-  setTags(document.getElementById('skills-frameworks'), frameworks ? frameworks.items : []);
+  const skills = profile.skills || {};
+  skillCategoriesEl.innerHTML = '';
+  (skills.categories || []).forEach((c) => addSkillCategory(c.name, c.items));
+  const titleSelect = document.getElementById('skills-title');
+  titleSelect.value = ['Skills', 'Technical Skills'].includes(skills.title) ? skills.title : '';
   setTags(document.getElementById('coursework'), profile.coursework || []);
 
   (profile.education || []).forEach((entry) => {
@@ -271,6 +388,26 @@ function populateForm(profile) {
       if (el) el.value = entry[key] || '';
     });
   });
+
+  const fill = (listId, templateId, entries, fields) =>
+    (entries || []).forEach((entry) => {
+      const card = addEntry(listId, templateId);
+      fields.forEach((key) => {
+        const el = card.querySelector(`[data-field="${key}"]`);
+        if (el) el.value = entry[key] || '';
+      });
+      const bulletsList = card.querySelector('.bullets-list');
+      if (bulletsList) (entry.bullets || []).forEach((text) => addBulletRow(bulletsList, text));
+    });
+  fill('leadership-list', 'leadership-template', profile.leadership, ['organization', 'role', 'location', 'startDate', 'endDate']);
+  fill('awards-list', 'award-template', profile.awards, ['name', 'issuer', 'date']);
+  fill('research-list', 'research-template', profile.research, ['title', 'venue', 'date', 'link']);
+
+  // An optional section is shown when it has entries.
+  if ((profile.leadership || []).length) showSection('leadership');
+  if ((profile.awards || []).length) showSection('awards');
+  if ((profile.research || []).length) showSection('research');
+  refreshAddSectionCard();
 }
 
 // ---------- Save / load ----------
@@ -347,10 +484,12 @@ document.addEventListener('click', (e) => {
 });
 
 function clearForm() {
-  ['fullName', 'email', 'phone', 'location', 'linkedin', 'github', 'summary'].forEach((id) => {
+  ['fullName', 'email', 'phone', 'location', 'linkedin', 'github', 'website', 'summary'].forEach((id) => {
     document.getElementById(id).value = '';
   });
-  ['skills-programming', 'skills-frameworks', 'coursework'].forEach((id) => setTags(document.getElementById(id), []));
+  document.getElementById('skills-title').value = '';
+  skillCategoriesEl.innerHTML = '';
+  setTags(document.getElementById('coursework'), []);
   Object.values(CONTAINER_ID).forEach((id) => {
     document.getElementById(id).innerHTML = '';
   });
@@ -374,6 +513,9 @@ function hasContent(profile) {
       profile.experience.length ||
       profile.education.length ||
       profile.projects.length ||
+      (profile.leadership || []).length ||
+      (profile.awards || []).length ||
+      (profile.research || []).length ||
       profile.skills.categories.some((c) => c.items.length)
   );
 }
@@ -389,6 +531,13 @@ function withoutEmpty(profile) {
     experience: profile.experience.filter(filled),
     projects: profile.projects.filter(filled),
     languages: profile.languages.filter(filled),
+    leadership: (profile.leadership || []).filter(filled),
+    awards: (profile.awards || []).filter(filled),
+    research: (profile.research || []).filter(filled),
+    skills: {
+      ...profile.skills,
+      categories: profile.skills.categories.filter((c) => c.items.length),
+    },
   };
 }
 
@@ -428,15 +577,20 @@ function mergeProfiles(current, incoming, mode) {
     return { ...incoming, personalInfo, summary: incoming.summary || current.summary };
   }
 
-  const category = (p, name) => (p.skills.categories.find((c) => c.name === name) || { items: [] }).items;
+  // Skills: the user's categories first; an imported category with the same
+  // name adds its new skills, any other imported category is added after.
+  const skillCategories = current.skills.categories.map((c) => ({ ...c, items: c.items.slice() }));
+  (incoming.skills.categories || []).forEach((c) => {
+    const same = skillCategories.find((s) => lower(s.name) === lower(c.name));
+    if (same) same.items = unionTags(same.items, c.items);
+    else skillCategories.push({ ...c, items: c.items.slice() });
+  });
   return {
     personalInfo,
     summary: current.summary || incoming.summary,
     skills: {
-      categories: ['Programming Languages', 'Frameworks/Tools'].map((name) => ({
-        name,
-        items: unionTags(category(current, name), category(incoming, name)),
-      })),
+      title: current.skills.title || incoming.skills.title || '',
+      categories: skillCategories,
     },
     education: mergeList(current.education, incoming.education, (e) => lower(e.institution) + '|' + lower(e.degree)),
     certifications: mergeList(current.certifications, incoming.certifications, (c) => lower(c.name)),
@@ -444,6 +598,9 @@ function mergeProfiles(current, incoming, mode) {
     experience: mergeList(current.experience, incoming.experience, (e) => lower(e.company) + '|' + lower(e.title)),
     projects: mergeList(current.projects, incoming.projects, (p) => lower(p.name)),
     languages: mergeList(current.languages, incoming.languages, (l) => lower(l.name)),
+    leadership: mergeList(current.leadership || [], incoming.leadership || [], (e) => lower(e.organization) + '|' + lower(e.role)),
+    awards: mergeList(current.awards || [], incoming.awards || [], (a) => lower(a.name)),
+    research: mergeList(current.research || [], incoming.research || [], (r) => lower(r.title)),
   };
 }
 
@@ -469,9 +626,12 @@ function describeCounts(c) {
     [c.skills, 'skill'],
     [c.certifications, 'certification'],
     [c.languages, 'language'],
+    [c.leadership, 'activity', 'activities'],
+    [c.awards, 'award'],
+    [c.research, 'research entry', 'research entries'],
   ]
     .filter(([n]) => n)
-    .map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`);
+    .map(([n, word, plural]) => `${n} ${n === 1 ? word : plural || `${word}s`}`);
   return parts.length ? parts.join(', ') : 'your details';
 }
 
@@ -608,10 +768,13 @@ function refreshChecklist(source) {
   if (!p.personalInfo.phone) need('Phone', document.getElementById('phone'));
   if (!p.personalInfo.location) need('Location', document.getElementById('location'));
   if (!p.personalInfo.linkedin) need('LinkedIn URL', document.getElementById('linkedin'));
-  if (!p.personalInfo.github) need('GitHub URL (if you have one)', document.getElementById('github'));
+  if (!p.personalInfo.github && !p.personalInfo.website) {
+    need('GitHub or portfolio (if you have one)', document.getElementById('website'));
+  }
   if (!p.summary) need('Professional summary', document.getElementById('summary'));
-  if (!p.skills.categories[0].items.length) need('Programming languages', document.querySelector('#skills-programming .tag-entry'));
-  if (!p.skills.categories[1].items.length) need('Frameworks / tools', document.querySelector('#skills-frameworks .tag-entry'));
+  if (!p.skills.categories.some((c) => c.items.length)) {
+    need('Skills', document.querySelector('#skill-categories .tag-entry') || document.querySelector('.preset-chip'));
+  }
 
   document.querySelectorAll('#education-list .entry-card').forEach((card) => {
     const name = fieldValue(card, 'institution');
@@ -632,8 +795,11 @@ function refreshChecklist(source) {
     }
     if (!getBullets(card).length) need(`Description (${name})`, card.querySelector('.btn-add-bullet'));
   });
-  if (!document.querySelector('#experience-list .entry-card') && !document.querySelector('#projects-list .entry-card')) {
-    need('At least one experience or project', document.querySelector('[data-add="experience"]'));
+  const hasStory = ['#experience-list', '#projects-list', '#leadership-list', '#research-list'].some((id) =>
+    document.querySelector(`${id} .entry-card`)
+  );
+  if (!hasStory) {
+    need('At least one experience, project, activity or research entry', document.querySelector('[data-add="experience"]'));
   }
 
   const card = document.getElementById('checklist');

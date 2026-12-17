@@ -15,6 +15,11 @@ erDiagram
     profiles ||--o{ experience : "has many"
     profiles ||--o{ projects : "has many"
     profiles ||--o{ languages : "has many"
+    profiles ||--o{ leadership : "has many"
+    profiles ||--o{ awards : "has many"
+    profiles ||--o{ research : "has many"
+    leadership ||--o{ leadership_bullets : "has many"
+    research ||--o{ research_bullets : "has many"
     experience ||--o{ experience_bullets : "has many"
     projects ||--o{ project_technologies : "has many"
     projects ||--o{ project_bullets : "has many"
@@ -37,7 +42,9 @@ One row per user (1:1, enforced by `user_id UNIQUE`) — the resume intake data 
 `contact_email` is deliberately separate from `users.email` — the email someone logs in with isn't always the email they want a recruiter to see on their resume.
 
 ### `skills`
-One row per skill, tagged with a fixed `category` (`ENUM('Programming Languages', 'Frameworks/Tools')`). Kept flat rather than a separate `skill_categories` join table because the app deliberately locked skills to exactly these two categories (see `docs/PROJECT.md` decisions log) — a join table would model a many-valued relationship that doesn't exist here.
+One row per skill, tagged with a free-text `category` (`VARCHAR(100)`), such as "Clinical Skills" or "Programming Languages". Until 2026-12-17 this was `ENUM('Programming Languages', 'Frameworks/Tools')`; it was opened up so people outside tech can name their own groups (migration `003_flexible_sections.sql`, also run automatically at startup by `src/config/migrate.js`). Category order on the resume is the order the user entered them (lowest `id` first). Still kept flat rather than a `skill_categories` table: a category has no data of its own besides its name.
+
+`profiles.skills_title` holds the user's choice of heading ("Skills" or "Technical Skills"); empty means automatic (Technical Skills when a Programming Languages or Frameworks/Tools category exists, otherwise Skills). `profiles.website_url` is an optional portfolio or personal site link.
 
 ### `education`, `certifications`, `coursework`, `languages`
 Straightforward one-to-many children of `profiles`. Date fields (`start_date`, `end_date`) are `VARCHAR`, not `DATE` — the app's schema intentionally allows free text like `"December 2026 (Expected)"`, which a real `DATE` type can't hold.
@@ -47,6 +54,9 @@ Split into two tables because a work-experience entry has a variable number of b
 
 ### `projects` / `project_technologies` / `project_bullets`
 Same reasoning as experience: technologies and description bullets are both variable-length lists per project, so each gets its own child table.
+
+### `leadership` / `leadership_bullets`, `awards`, `research` / `research_bullets` (added 2026-12-17)
+Optional sections for people whose strengths are not technical work history: clubs and student roles (organization, role, location, dates, bullets), honors (name, issuer, date) and research or publications (title, venue, date, link, bullets). All are optional: a section with no rows is simply left off the resume. Their order on the resume is decided in code (`src/services/resumeLayout.js`), not stored.
 
 ### `generations`
 One row per "Generate Resume" run — the record of what the AI produced for a given `(profile, resume_type)` combination. There's no `job_description` reference — see "Deliberate omissions" below.

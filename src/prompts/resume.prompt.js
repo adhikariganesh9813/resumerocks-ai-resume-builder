@@ -81,8 +81,7 @@ const OUTPUT_SCHEMA = `{
   "summary": "string",
   "skills": {
     "categories": [
-      { "name": "Programming Languages", "items": ["string - only skills from the profile"] },
-      { "name": "Frameworks/Tools", "items": ["string - only skills from the profile"] }
+      { "name": "string - a category name exactly as in the profile", "items": ["string - only skills from that category in the profile"] }
     ]
   },
   "experience": [
@@ -128,7 +127,7 @@ function buildSystemPrompt(resumeType) {
   const mode = RESUME_TYPE_RULES[resumeType] || RESUME_TYPE_RULES.max_match;
   const example = RESUME_TYPE_EXAMPLES[resumeType] || RESUME_TYPE_EXAMPLES.max_match;
 
-  return `You are an expert technical resume writer.
+  return `You are an expert resume writer for every field and career stage (technical and non-technical, students and experienced professionals).
 
 === WHAT TO DO (the most important instruction) ===
 
@@ -141,7 +140,7 @@ ${ABSOLUTE_RULES}
 === OUTPUT FORMAT ===
 Respond with a single valid JSON object and nothing else - no markdown fences, no commentary.
 Include one "experience" entry for EVERY role and one "projects" entry for EVERY project in the profile, each with its "index".
-Both skill categories must be present.
+Return every skill category from the profile, with the same names (the profile may have none).
 
 ${OUTPUT_SCHEMA}`;
 }
@@ -162,6 +161,8 @@ function buildUserPrompt({ profile, jobDescription, resumeType, extraInstruction
 
   // Only the sections the model may work on are sent. Education, languages and
   // contact details are withheld entirely: it cannot alter what it never sees.
+  // Activities, honours and research are shown read-only, so the summary can
+  // draw on them (often the strongest material a student has).
   const editableProfile = {
     summary: profile.summary,
     skills: profile.skills,
@@ -181,6 +182,13 @@ function buildUserPrompt({ profile, jobDescription, resumeType, extraInstruction
       bullets,
     })),
   };
+
+  const otherSections = {
+    leadershipAndActivities: (profile.leadership || []).map(({ organization, role, bullets }) => ({ organization, role, bullets })),
+    awardsAndHonors: (profile.awards || []).map((a) => [a.name, a.issuer].filter(Boolean).join(', ')),
+    researchAndPublications: (profile.research || []).map(({ title, venue, bullets }) => ({ title, venue, bullets })),
+  };
+  const hasOther = Object.values(otherSections).some((v) => v.length);
 
   const titles = [...new Set((profile.experience || []).map((e) => e.title).filter(Boolean))]
     .map((t) => `- ${t}`)
@@ -212,7 +220,11 @@ ${educationStatus || '- none listed'}
 
 === CANDIDATE PROFILE (the only facts you may use) ===
 ${JSON.stringify(editableProfile, null, 2)}
-
+${
+  hasOther
+    ? `\n=== OTHER SECTIONS (facts you may use in the summary; do NOT output these sections, they are printed as written) ===\n${JSON.stringify(otherSections, null, 2)}\n`
+    : ''
+}
 ${jobSection}
 ${extraInstruction ? `\n!!! ${extraInstruction}\n` : ''}
 Return the JSON object now.`;

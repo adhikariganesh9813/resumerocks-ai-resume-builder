@@ -1,4 +1,5 @@
 const PDFDocument = require('pdfkit');
+const layout = require('./resumeLayout');
 const { toUrl, educationDates } = require('./resumeRender.service');
 
 // Builds the ATS template as a real text-based PDF (selectable/parseable text,
@@ -294,98 +295,139 @@ function drawResume(doc, resume, s) {
   if (p.location) contact.push({ text: p.location });
   if (contact.length) y = centeredRuns(doc, contact, s, y);
 
-  const links = [];
-  if (p.linkedin) links.push({ text: `LinkedIn: ${p.linkedin}`, url: toUrl(p.linkedin) });
-  if (p.github) links.push({ text: `GitHub: ${p.github}`, url: toUrl(p.github) });
+  const links = layout
+    .contactLinks(p)
+    .map(({ label, value }) => ({ text: `${label}: ${value}`, url: toUrl(value) }));
   if (links.length) y = centeredRuns(doc, links, s, y);
 
   doc.y = y;
 
-  // --- 1. Professional Summary ---
-  if (resume.summary) {
-    L.sectionHeading('Professional Summary');
-    L.paragraph(resume.summary);
-  }
+  // Section order is shared with the web preview and the Word file.
+  const sections = {
+    summary() {
+      if (!resume.summary) return;
+      L.sectionHeading(layout.headingFor('summary', resume));
+      L.paragraph(resume.summary);
+    },
 
-  // --- 2. Education ---
-  const certs = (resume.certifications || [])
-    .map((c) => (c.issuer ? `${c.name} (${c.issuer})` : c.name))
-    .filter(Boolean);
-  const hasEducation =
-    (resume.education && resume.education.length) ||
-    certs.length ||
-    (resume.coursework && resume.coursework.length);
+    education() {
+      const certs = (resume.certifications || [])
+        .map((c) => (c.issuer ? `${c.name} (${c.issuer})` : c.name))
+        .filter(Boolean);
+      const hasEducation =
+        (resume.education && resume.education.length) ||
+        certs.length ||
+        (resume.coursework && resume.coursework.length);
+      if (!hasEducation) return;
 
-  if (hasEducation) {
-    L.sectionHeading('Education');
-    (resume.education || []).forEach((e) => {
-      L.splitLine(e.institution, e.location, { bold: true, rightBold: true });
-      const degreeLine = [e.degree, e.gpa ? `GPA: ${e.gpa}` : null].filter(Boolean).join(' | ');
-      L.splitLine(degreeLine, educationDates(e));
-      doc.y += 1.5 * s.space;
-    });
-    if (certs.length) L.labelledBullet('Certifications', certs.join(', '));
-    if (resume.coursework && resume.coursework.length) {
-      L.labelledBullet('Relevant Coursework', resume.coursework.join(', '));
-    }
-  }
-
-  // --- 3. Technical Skills ---
-  const categories = ((resume.skills && resume.skills.categories) || []).filter(
-    (c) => c.items && c.items.length
-  );
-  if (categories.length) {
-    L.sectionHeading('Technical Skills');
-    categories.forEach((c) => L.labelledBullet(c.name, c.items.join(', ')));
-  }
-
-  // --- 4. Professional Experience ---
-  if (resume.experience && resume.experience.length) {
-    L.sectionHeading('Professional Experience');
-    resume.experience.forEach((e) => {
-      L.splitLine(e.company, e.location, { bold: true, rightBold: true });
-      const dates = [e.startDate, e.endDate].filter(Boolean).join(' - ');
-      L.splitLine(e.title, dates, { italic: true });
-      (e.bullets || []).forEach((b) => L.bullet(b));
-      doc.y += 2 * s.space;
-    });
-  }
-
-  // --- 5. Key Projects ---
-  if (resume.projects && resume.projects.length) {
-    L.sectionHeading('Key Projects');
-    resume.projects.forEach((pr) => {
-      L.ensureSpace(s.body * 2);
-
-      const pieces = [{ text: pr.name || '', bold: true }];
-      if (pr.technologies && pr.technologies.length) {
-        pieces.push({ text: ` | ${pr.technologies.join(', ')}`, italic: true });
+      L.sectionHeading(layout.headingFor('education', resume));
+      (resume.education || []).forEach((e) => {
+        L.splitLine(e.institution, e.location, { bold: true, rightBold: true });
+        const degreeLine = [e.degree, e.gpa ? `GPA: ${e.gpa}` : null].filter(Boolean).join(' | ');
+        L.splitLine(degreeLine, educationDates(e));
+        doc.y += 1.5 * s.space;
+      });
+      if (certs.length) L.labelledBullet('Certifications', certs.join(', '));
+      if (resume.coursework && resume.coursework.length) {
+        L.labelledBullet('Relevant Coursework', resume.coursework.join(', '));
       }
-      if (pr.link) {
-        pieces.push({ text: ' (' });
-        pieces.push({ text: pr.link, url: toUrl(pr.link) });
-        pieces.push({ text: ')' });
-      }
+    },
 
-      // URLs are shown in full — drawWrappedRuns breaks them after "/" if a
-      // line runs out, so nothing is truncated and nothing overflows.
-      const lineHeight = s.body + 2.5 * s.space;
-      L.ensureSpace(lineHeight * 2);
-      doc.y = drawWrappedRuns(doc, pieces, L.M, doc.y, L.width(), s.body, lineHeight);
+    skills() {
+      const rows = layout.skillRows(resume.skills);
+      if (!rows.length) return;
+      L.sectionHeading(layout.headingFor('skills', resume));
+      rows.forEach((r) => (r.label ? L.labelledBullet(r.label, r.text) : L.bullet(r.text)));
+    },
 
-      (pr.bullets || []).forEach((b) => L.bullet(b));
-      doc.y += 2 * s.space;
-    });
-  }
+    experience() {
+      if (!resume.experience || !resume.experience.length) return;
+      L.sectionHeading(layout.headingFor('experience', resume));
+      resume.experience.forEach((e) => {
+        L.splitLine(e.company, e.location, { bold: true, rightBold: true });
+        L.splitLine(e.title, layout.dateRange(e), { italic: true });
+        (e.bullets || []).forEach((b) => L.bullet(b));
+        doc.y += 2 * s.space;
+      });
+    },
 
-  // --- 6. Languages ---
-  const languages = (resume.languages || [])
-    .filter((l) => l.name)
-    .map((l) => (l.proficiency ? `${l.name} (${l.proficiency})` : l.name));
-  if (languages.length) {
-    L.sectionHeading('Languages');
-    L.bullet(languages.join(', '));
-  }
+    projects() {
+      if (!resume.projects || !resume.projects.length) return;
+      L.sectionHeading(layout.headingFor('projects', resume));
+      resume.projects.forEach((pr) => {
+        L.ensureSpace(s.body * 2);
+
+        const pieces = [{ text: pr.name || '', bold: true }];
+        if (pr.technologies && pr.technologies.length) {
+          pieces.push({ text: ` | ${pr.technologies.join(', ')}`, italic: true });
+        }
+        if (pr.link) {
+          pieces.push({ text: ' (' });
+          pieces.push({ text: pr.link, url: toUrl(pr.link) });
+          pieces.push({ text: ')' });
+        }
+
+        // URLs are shown in full: drawWrappedRuns breaks them after "/" if a
+        // line runs out, so nothing is truncated and nothing overflows.
+        const lineHeight = s.body + 2.5 * s.space;
+        L.ensureSpace(lineHeight * 2);
+        doc.y = drawWrappedRuns(doc, pieces, L.M, doc.y, L.width(), s.body, lineHeight);
+
+        (pr.bullets || []).forEach((b) => L.bullet(b));
+        doc.y += 2 * s.space;
+      });
+    },
+
+    research() {
+      if (!resume.research || !resume.research.length) return;
+      L.sectionHeading(layout.headingFor('research', resume));
+      resume.research.forEach((r) => {
+        L.splitLine(r.title, r.date, { bold: true });
+        const pieces = [];
+        if (r.venue) pieces.push({ text: r.venue, italic: true });
+        if (r.link) {
+          if (pieces.length) pieces.push({ text: ' | ' });
+          pieces.push({ text: r.link, url: toUrl(r.link) });
+        }
+        if (pieces.length) {
+          const lineHeight = s.body + 2.5 * s.space;
+          L.ensureSpace(lineHeight);
+          doc.y = drawWrappedRuns(doc, pieces, L.M, doc.y, L.width(), s.body, lineHeight);
+        }
+        (r.bullets || []).forEach((b) => L.bullet(b));
+        doc.y += 2 * s.space;
+      });
+    },
+
+    leadership() {
+      if (!resume.leadership || !resume.leadership.length) return;
+      L.sectionHeading(layout.headingFor('leadership', resume));
+      resume.leadership.forEach((e) => {
+        L.splitLine(e.organization, e.location, { bold: true, rightBold: true });
+        L.splitLine(e.role, layout.dateRange(e), { italic: true });
+        (e.bullets || []).forEach((b) => L.bullet(b));
+        doc.y += 2 * s.space;
+      });
+    },
+
+    awards() {
+      const awards = (resume.awards || []).filter((a) => a.name);
+      if (!awards.length) return;
+      L.sectionHeading(layout.headingFor('awards', resume));
+      awards.forEach((a) => L.bullet(layout.awardLine(a)));
+    },
+
+    languages() {
+      const languages = (resume.languages || [])
+        .filter((l) => l.name)
+        .map((l) => (l.proficiency ? `${l.name} (${l.proficiency})` : l.name));
+      if (!languages.length) return;
+      L.sectionHeading(layout.headingFor('languages', resume));
+      L.bullet(languages.join(', '));
+    },
+  };
+
+  layout.sectionOrder(resume).forEach((key) => sections[key]());
 }
 
 function renderToBuffer(draw, margin) {

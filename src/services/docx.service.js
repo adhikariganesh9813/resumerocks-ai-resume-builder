@@ -9,6 +9,7 @@ const {
   TabStopType,
 } = require('docx');
 const { toUrl, educationDates } = require('./resumeRender.service');
+const layout = require('./resumeLayout');
 
 // Matches the ATS template: single column, no tables, no text boxes.
 // Right-aligned dates/locations use tab stops rather than a table so parsers
@@ -98,89 +99,124 @@ function buildChildren(resume) {
   }
 
   const linkChildren = [];
-  if (p.linkedin) {
-    linkChildren.push(textRun('LinkedIn: ', { bold: true }), linkRun(p.linkedin));
-  }
-  if (p.github) {
+  layout.contactLinks(p).forEach(({ label, value }) => {
     if (linkChildren.length) linkChildren.push(textRun(' | '));
-    linkChildren.push(textRun('GitHub: ', { bold: true }), linkRun(p.github));
-  }
+    linkChildren.push(textRun(`${label}: `, { bold: true }), linkRun(value));
+  });
   if (linkChildren.length) {
     children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: linkChildren }));
   }
 
-  // --- 1. Professional Summary ---
-  if (resume.summary) {
-    children.push(sectionHeading('Professional Summary'));
-    children.push(new Paragraph({ children: [textRun(resume.summary)] }));
-  }
+  // Section order is shared with the web preview and the PDF.
+  const heading = (key) => children.push(sectionHeading(layout.headingFor(key, resume)));
+  const plainBullet = (text) => new Paragraph({ bullet: { level: 0 }, children: [textRun(text)] });
 
-  // --- 2. Education ---
-  const certs = (resume.certifications || [])
-    .map((c) => (c.issuer ? `${c.name} (${c.issuer})` : c.name))
-    .filter(Boolean);
-  const hasEducation =
-    (resume.education && resume.education.length) ||
-    certs.length ||
-    (resume.coursework && resume.coursework.length);
+  const sections = {
+    summary() {
+      if (!resume.summary) return;
+      heading('summary');
+      children.push(new Paragraph({ children: [textRun(resume.summary)] }));
+    },
 
-  if (hasEducation) {
-    children.push(sectionHeading('Education'));
-    (resume.education || []).forEach((e) => {
-      children.push(splitLine(e.institution, e.location, { bold: true }, { bold: true }));
-      const degreeLine = [e.degree, e.gpa ? `GPA: ${e.gpa}` : null].filter(Boolean).join(' | ');
-      children.push(splitLine(degreeLine, educationDates(e)));
-    });
-    if (certs.length) children.push(labelledLine('Certifications', certs.join(', ')));
-    if (resume.coursework && resume.coursework.length) {
-      children.push(labelledLine('Relevant Coursework', resume.coursework.join(', ')));
-    }
-  }
+    education() {
+      const certs = (resume.certifications || [])
+        .map((c) => (c.issuer ? `${c.name} (${c.issuer})` : c.name))
+        .filter(Boolean);
+      const hasEducation =
+        (resume.education && resume.education.length) ||
+        certs.length ||
+        (resume.coursework && resume.coursework.length);
+      if (!hasEducation) return;
 
-  // --- 3. Technical Skills ---
-  const usableSkills = ((resume.skills && resume.skills.categories) || []).filter(
-    (c) => c.items && c.items.length
-  );
-  if (usableSkills.length) {
-    children.push(sectionHeading('Technical Skills'));
-    usableSkills.forEach((c) => children.push(labelledLine(c.name, c.items.join(', '))));
-  }
-
-  // --- 4. Professional Experience ---
-  if (resume.experience && resume.experience.length) {
-    children.push(sectionHeading('Professional Experience'));
-    resume.experience.forEach((e) => {
-      children.push(splitLine(e.company, e.location, { bold: true }, { bold: true }));
-      const dates = [e.startDate, e.endDate].filter(Boolean).join(' - ');
-      children.push(splitLine(e.title, dates, { italics: true }));
-      (e.bullets || []).forEach((b) => children.push(bullet(b)));
-    });
-  }
-
-  // --- 5. Key Projects ---
-  if (resume.projects && resume.projects.length) {
-    children.push(sectionHeading('Key Projects'));
-    resume.projects.forEach((pr) => {
-      const runs = [textRun(pr.name, { bold: true })];
-      if (pr.technologies && pr.technologies.length) {
-        runs.push(textRun(` | ${pr.technologies.join(', ')}`, { italics: true }));
+      heading('education');
+      (resume.education || []).forEach((e) => {
+        children.push(splitLine(e.institution, e.location, { bold: true }, { bold: true }));
+        const degreeLine = [e.degree, e.gpa ? `GPA: ${e.gpa}` : null].filter(Boolean).join(' | ');
+        children.push(splitLine(degreeLine, educationDates(e)));
+      });
+      if (certs.length) children.push(labelledLine('Certifications', certs.join(', ')));
+      if (resume.coursework && resume.coursework.length) {
+        children.push(labelledLine('Relevant Coursework', resume.coursework.join(', ')));
       }
-      if (pr.link) {
-        runs.push(textRun(' ('), linkRun(pr.link), textRun(')'));
-      }
-      children.push(new Paragraph({ spacing: { after: 20 }, children: runs }));
-      (pr.bullets || []).forEach((b) => children.push(bullet(b)));
-    });
-  }
+    },
 
-  // --- 6. Languages ---
-  const languages = (resume.languages || [])
-    .filter((l) => l.name)
-    .map((l) => (l.proficiency ? `${l.name} (${l.proficiency})` : l.name));
-  if (languages.length) {
-    children.push(sectionHeading('Languages'));
-    children.push(new Paragraph({ bullet: { level: 0 }, children: [textRun(languages.join(', '))] }));
-  }
+    skills() {
+      const rows = layout.skillRows(resume.skills);
+      if (!rows.length) return;
+      heading('skills');
+      rows.forEach((r) => children.push(r.label ? labelledLine(r.label, r.text) : bullet(r.text)));
+    },
+
+    experience() {
+      if (!resume.experience || !resume.experience.length) return;
+      heading('experience');
+      resume.experience.forEach((e) => {
+        children.push(splitLine(e.company, e.location, { bold: true }, { bold: true }));
+        children.push(splitLine(e.title, layout.dateRange(e), { italics: true }));
+        (e.bullets || []).forEach((b) => children.push(bullet(b)));
+      });
+    },
+
+    projects() {
+      if (!resume.projects || !resume.projects.length) return;
+      heading('projects');
+      resume.projects.forEach((pr) => {
+        const runs = [textRun(pr.name, { bold: true })];
+        if (pr.technologies && pr.technologies.length) {
+          runs.push(textRun(` | ${pr.technologies.join(', ')}`, { italics: true }));
+        }
+        if (pr.link) {
+          runs.push(textRun(' ('), linkRun(pr.link), textRun(')'));
+        }
+        children.push(new Paragraph({ spacing: { after: 20 }, children: runs }));
+        (pr.bullets || []).forEach((b) => children.push(bullet(b)));
+      });
+    },
+
+    research() {
+      if (!resume.research || !resume.research.length) return;
+      heading('research');
+      resume.research.forEach((r) => {
+        children.push(splitLine(r.title, r.date, { bold: true }));
+        const runs = [];
+        if (r.venue) runs.push(textRun(r.venue, { italics: true }));
+        if (r.link) {
+          if (runs.length) runs.push(textRun(' | '));
+          runs.push(linkRun(r.link));
+        }
+        if (runs.length) children.push(new Paragraph({ spacing: { after: 20 }, children: runs }));
+        (r.bullets || []).forEach((b) => children.push(bullet(b)));
+      });
+    },
+
+    leadership() {
+      if (!resume.leadership || !resume.leadership.length) return;
+      heading('leadership');
+      resume.leadership.forEach((e) => {
+        children.push(splitLine(e.organization, e.location, { bold: true }, { bold: true }));
+        children.push(splitLine(e.role, layout.dateRange(e), { italics: true }));
+        (e.bullets || []).forEach((b) => children.push(bullet(b)));
+      });
+    },
+
+    awards() {
+      const awards = (resume.awards || []).filter((a) => a.name);
+      if (!awards.length) return;
+      heading('awards');
+      awards.forEach((a) => children.push(bullet(layout.awardLine(a))));
+    },
+
+    languages() {
+      const languages = (resume.languages || [])
+        .filter((l) => l.name)
+        .map((l) => (l.proficiency ? `${l.name} (${l.proficiency})` : l.name));
+      if (!languages.length) return;
+      heading('languages');
+      children.push(plainBullet(languages.join(', ')));
+    },
+  };
+
+  layout.sectionOrder(resume).forEach((key) => sections[key]());
 
   return children;
 }

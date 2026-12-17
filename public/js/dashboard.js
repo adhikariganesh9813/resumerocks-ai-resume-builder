@@ -74,9 +74,12 @@ document.querySelectorAll('[data-li-open]').forEach((btn) =>
 (async () => {
   try {
     const profile = await api.getProfile();
-    const isEmpty =
-      !profile.personalInfo.fullName ||
-      (profile.experience.length === 0 && profile.projects.length === 0);
+    const hasStory =
+      profile.experience.length ||
+      profile.projects.length ||
+      (profile.leadership || []).length ||
+      (profile.research || []).length;
+    const isEmpty = !profile.personalInfo.fullName || !hasStory;
     document.getElementById('li-hero').hidden = !isEmpty;
     document.getElementById('li-strip').hidden = isEmpty;
   } catch (err) {

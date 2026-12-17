@@ -18,7 +18,6 @@ const RESUME_TYPE_TEMPERATURE = {
   basic_match: 0.2,
   max_match: 0.7,
 };
-const SKILL_CATEGORIES = ['Programming Languages', 'Frameworks/Tools'];
 
 function badRequest(message) {
   const err = new Error(message);
@@ -286,11 +285,12 @@ function normalizeAiOutput(ai, profile, resumeType) {
   // Skills: only ones the profile lists can appear. Basic keeps the profile's
   // list untouched; Max takes the model's selection AND order (posting's
   // priorities first), which is a large part of what makes it read as tailored.
+  // Categories are whatever the user named them; they are never renamed,
+  // added or removed here.
   const aiCategories = ai.skills && Array.isArray(ai.skills.categories) ? ai.skills.categories : [];
   const skills = {
-    categories: SKILL_CATEGORIES.map((name) => {
-      const fromProfile = (profile.skills.categories || []).find((c) => c.name === name);
-      const profileItems = fromProfile ? fromProfile.items : [];
+    title: (profile.skills && profile.skills.title) || '',
+    categories: ((profile.skills && profile.skills.categories) || []).map(({ name, items: profileItems }) => {
       if (!isMax) return { name, items: profileItems };
 
       // The model may move a skill between categories; it is put back where the
@@ -381,6 +381,11 @@ function normalizeAiOutput(ai, profile, resumeType) {
     experience,
     projects: finalProjects,
     languages: profile.languages,
+    // The optional sections are the user's own record (activities, honours,
+    // publications): copied exactly as written, never rewritten or trimmed.
+    leadership: profile.leadership || [],
+    awards: profile.awards || [],
+    research: profile.research || [],
     // A term reported as a gap ("production experience with Airflow") is not
     // also shown as matched, which would contradict it on the result page.
     keywordsUsed: isMax

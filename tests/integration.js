@@ -50,7 +50,7 @@ function fakeModel(system, user) {
     };
   }
 
-  if (system.includes('expert technical resume writer')) {
+  if (system.includes('expert resume writer')) {
     const isRetry = user.includes('YOUR PREVIOUS ATTEMPT FAILED');
     if (isRetry) calls.retries += 1;
     else calls.resume += 1;
@@ -433,6 +433,50 @@ async function step(name, fn) {
     const g = await call('GET', `/api/generate/${ins.insertId}`, { token });
     assert.equal(g.status, 200);
     assert.equal(g.data.resumeType, 'natural');
+  });
+
+  await step('non-technical profile: custom skills, optional sections, website, end to end', async () => {
+    const s1 = await call('POST', '/api/auth/signup', { body: { email: 'nurse@example.com', password: 'password123' } });
+    const t = s1.data.token;
+    const profile = {
+      personalInfo: { fullName: 'Nina Nurse', email: 'nina@example.com', website: 'ninanurse.com' },
+      summary: 'Nursing student focused on patient care.',
+      skills: { title: 'Skills', categories: [{ name: 'Clinical Skills', items: ['Triage', 'Wound care'] }, { name: 'Medical Software', items: ['Epic'] }] },
+      education: [{ institution: 'TTUHSC', degree: 'BSN', startDate: 'Aug 2023', endDate: 'May 2027', completed: false }],
+      experience: [{ company: 'UMC Health', title: 'Patient Care Tech', startDate: 'Jun 2025', endDate: 'Present', bullets: ['Supported nurses on a 30-bed unit.'] }],
+      leadership: [{ organization: 'Student Nurses Association', role: 'President', startDate: 'Aug 2024', endDate: 'Present', bullets: ['Organized monthly health fairs.'] }],
+      awards: [{ name: "Dean's List", issuer: 'TTUHSC', date: '2024' }],
+      research: [{ title: 'Sleep and recovery in post-op patients', venue: 'TTUHSC Research Day poster', date: 'Apr 2025', bullets: ['Collected survey data from 60 patients.'] }],
+    };
+    const saved = await call('PUT', '/api/profile', { token: t, body: profile });
+    assert.equal(saved.status, 200);
+    const back = (await call('GET', '/api/profile', { token: t })).data;
+    assert.equal(back.personalInfo.website, 'ninanurse.com');
+    assert.equal(back.skills.title, 'Skills');
+    assert.deepEqual(back.skills.categories.map((c) => c.name), ['Clinical Skills', 'Medical Software']);
+    assert.equal(back.leadership[0].bullets[0], 'Organized monthly health fairs.');
+    assert.equal(back.awards[0].date, '2024');
+    assert.equal(back.research[0].venue, 'TTUHSC Research Day poster');
+
+    const g = await call('POST', '/api/generate', { token: t, body: { jobDescription: JD, resumeType: 'basic_match' } });
+    assert.equal(g.status, 201, JSON.stringify(g.data).slice(0, 300));
+    const r = g.data.resume;
+    assert.deepEqual(r.skills.categories.map((c) => c.name), ['Clinical Skills', 'Medical Software']);
+    assert.equal(r.leadership[0].organization, 'Student Nurses Association');
+    assert.equal(r.awards[0].name, "Dean's List");
+    assert.equal(r.research[0].title, 'Sleep and recovery in post-op patients');
+    assert.equal(r.personalInfo.website, 'ninanurse.com');
+
+    const view = await call('GET', `/api/generate/${g.data.id}`, { token: t });
+    const html = view.data.html || '';
+    for (const text of ['>Skills<', 'Clinical Skills', 'Leadership &amp; Activities', 'Awards &amp; Honors', 'Research &amp; Publications', 'Portfolio:']) {
+      assert.ok(html.includes(text), `resume HTML missing ${text}`);
+    }
+    assert.ok(!html.includes('Technical Skills'), 'non-technical resume says Technical Skills');
+    assert.ok(html.indexOf('Education') < html.indexOf('Professional Experience'), 'student resume leads with education');
+    for (const path of ['resume/pdf', 'resume/docx', 'cover/pdf', 'cover/docx']) {
+      assert.equal((await call('GET', `/api/generate/${g.data.id}/download/${path}`, { token: t })).status, 200, path);
+    }
   });
 
   await step('import rate limit returns 429', async () => {

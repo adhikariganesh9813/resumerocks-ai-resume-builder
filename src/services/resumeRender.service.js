@@ -1,5 +1,7 @@
 // Turns a generated resume object into the ATS-friendly HTML layout.
-// Single column, no tables or text boxes — parsers read it top to bottom.
+// Single column, no tables or text boxes: parsers read it top to bottom.
+
+const layout = require('./resumeLayout');
 
 function escapeHtml(value) {
   return String(value == null ? '' : value)
@@ -56,19 +58,16 @@ function contactLine(personalInfo) {
 }
 
 function linksLine(personalInfo) {
-  const links = [];
-  if (personalInfo.linkedin) links.push(`<strong>LinkedIn:</strong> ${link(personalInfo.linkedin)}`);
-  if (personalInfo.github) links.push(`<strong>GitHub:</strong> ${link(personalInfo.github)}`);
-  return links.join(' | ');
+  return layout
+    .contactLinks(personalInfo)
+    .map(({ label, value }) => `<strong>${escapeHtml(label)}:</strong> ${link(value)}`)
+    .join(' | ');
 }
 
 function renderSkills(skills) {
-  const rows = (skills.categories || [])
-    .filter((c) => c.items && c.items.length)
-    .map(
-      (c) =>
-        `<li><strong>${escapeHtml(c.name)}:</strong> ${c.items.map(escapeHtml).join(', ')}</li>`
-    )
+  const rows = layout
+    .skillRows(skills)
+    .map((r) => `<li>${r.label ? `<strong>${escapeHtml(r.label)}:</strong> ` : ''}${escapeHtml(r.text)}</li>`)
     .join('');
   return rows ? `<ul class="r-list">${rows}</ul>` : '';
 }
@@ -134,6 +133,47 @@ function renderProjects(projects) {
     .join('');
 }
 
+function bulletList(bullets) {
+  const items = (bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`).join('');
+  return items ? `<ul class="r-bullets">${items}</ul>` : '';
+}
+
+function renderLeadership(leadership) {
+  return (leadership || [])
+    .map(
+      (e) => `<div class="r-entry">
+  <div class="r-entry-row"><span class="r-strong">${escapeHtml(e.organization)}</span><span class="r-right r-strong">${escapeHtml(e.location)}</span></div>
+  <div class="r-entry-row"><span class="r-italic">${escapeHtml(e.role)}</span><span class="r-right">${escapeHtml(layout.dateRange(e))}</span></div>
+  ${bulletList(e.bullets)}
+</div>`
+    )
+    .join('');
+}
+
+function renderResearch(research) {
+  return (research || [])
+    .map((r) => {
+      const details = [
+        r.venue ? `<span class="r-italic">${escapeHtml(r.venue)}</span>` : '',
+        r.link ? `<span class="r-link">${link(r.link)}</span>` : '',
+      ].filter(Boolean);
+      return `<div class="r-entry">
+  <div class="r-entry-row"><span class="r-strong">${escapeHtml(r.title)}</span><span class="r-right">${escapeHtml(r.date)}</span></div>
+  ${details.length ? `<div>${details.join(' | ')}</div>` : ''}
+  ${bulletList(r.bullets)}
+</div>`;
+    })
+    .join('');
+}
+
+function renderAwards(awards) {
+  const items = (awards || [])
+    .filter((a) => a.name)
+    .map((a) => `<li>${escapeHtml(layout.awardLine(a))}</li>`)
+    .join('');
+  return items ? `<ul class="r-list">${items}</ul>` : '';
+}
+
 function renderLanguages(languages) {
   const list = (languages || [])
     .filter((l) => l.name)
@@ -143,23 +183,32 @@ function renderLanguages(languages) {
   return list ? `<ul class="r-list"><li>${list}</li></ul>` : '';
 }
 
+// Section order comes from resumeLayout.sectionOrder, shared with the PDF and
+// Word files. Empty sections are left out.
 function renderResumeHtml(resume) {
   const p = resume.personalInfo || {};
+  const bodies = {
+    summary: () => (resume.summary ? `<p class="r-summary">${escapeHtml(resume.summary)}</p>` : ''),
+    education: () => renderEducation(resume.education, resume.certifications, resume.coursework),
+    skills: () => renderSkills(resume.skills || {}),
+    experience: () => renderExperience(resume.experience),
+    projects: () => renderProjects(resume.projects),
+    research: () => renderResearch(resume.research),
+    leadership: () => renderLeadership(resume.leadership),
+    awards: () => renderAwards(resume.awards),
+    languages: () => renderLanguages(resume.languages),
+  };
 
-  // Section order is fixed: summary, education, skills, experience, projects,
-  // languages. Changing it here means changing pdf.service and docx.service too.
   return `<article class="resume">
   <header class="r-header">
     <h1 class="r-name">${escapeHtml(p.fullName)}</h1>
     <div class="r-contact">${contactLine(p)}</div>
     <div class="r-contact">${linksLine(p)}</div>
   </header>
-  ${section('Professional Summary', resume.summary ? `<p class="r-summary">${escapeHtml(resume.summary)}</p>` : '')}
-  ${section('Education', renderEducation(resume.education, resume.certifications, resume.coursework))}
-  ${section('Technical Skills', renderSkills(resume.skills || {}))}
-  ${section('Professional Experience', renderExperience(resume.experience))}
-  ${section('Key Projects', renderProjects(resume.projects))}
-  ${section('Languages', renderLanguages(resume.languages))}
+  ${layout
+    .sectionOrder(resume)
+    .map((key) => section(layout.headingFor(key, resume), bodies[key]()))
+    .join('\n  ')}
 </article>`;
 }
 
@@ -172,9 +221,7 @@ function renderResumeText(resume) {
   (resume.certifications || []).forEach((c) => lines.push(c.name));
   if (resume.coursework && resume.coursework.length) lines.push(resume.coursework.join(', '));
 
-  (resume.skills && resume.skills.categories ? resume.skills.categories : []).forEach((c) => {
-    if (c.items && c.items.length) lines.push(`${c.name}: ${c.items.join(', ')}`);
-  });
+  layout.skillRows(resume.skills).forEach((r) => lines.push(r.label ? `${r.label}: ${r.text}` : r.text));
 
   (resume.experience || []).forEach((e) => {
     lines.push(`${e.title} ${e.company}`);
@@ -185,6 +232,18 @@ function renderResumeText(resume) {
     lines.push(`${pr.name} ${(pr.technologies || []).join(', ')}`);
     (pr.bullets || []).forEach((b) => lines.push(b));
   });
+
+  (resume.research || []).forEach((r) => {
+    lines.push(`${r.title} ${r.venue || ''}`.trim());
+    (r.bullets || []).forEach((b) => lines.push(b));
+  });
+
+  (resume.leadership || []).forEach((e) => {
+    lines.push(`${e.role} ${e.organization}`.trim());
+    (e.bullets || []).forEach((b) => lines.push(b));
+  });
+
+  (resume.awards || []).forEach((a) => lines.push(layout.awardLine(a)));
 
   return lines.filter(Boolean).join('\n');
 }

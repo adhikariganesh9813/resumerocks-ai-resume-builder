@@ -68,8 +68,8 @@ function plain(value) {
 }
 
 // The extraction prompt says "copy, never invent", and this enforces it for the
-// facts that matter most: an employer, school, certification or skill that does
-// not appear in the source text is dropped.
+// facts that matter most: an employer, school, certification, skill, award,
+// organization or publication that does not appear in the source text is dropped.
 function groundInSource(profile, text) {
   const source = ` ${plain(text)} `;
   const appears = (value) => {
@@ -80,13 +80,33 @@ function groundInSource(profile, text) {
   return {
     ...profile,
     skills: {
-      categories: profile.skills.categories.map((c) => ({ ...c, items: c.items.filter(appears) })),
+      ...profile.skills,
+      categories: profile.skills.categories
+        .map((c) => ({ ...c, items: c.items.filter(appears) }))
+        .filter((c) => c.items.length),
     },
     experience: profile.experience.filter((e) => appears(e.company) || appears(e.title)),
     education: profile.education.filter((e) => appears(e.institution) || appears(e.degree)),
     certifications: profile.certifications.filter((c) => appears(c.name)),
     projects: profile.projects.map((p) => ({ ...p, technologies: p.technologies.filter(appears) })),
+    leadership: (profile.leadership || []).filter((e) => appears(e.organization) || appears(e.role)),
+    awards: (profile.awards || []).filter((a) => appears(a.name)),
+    research: (profile.research || []).filter((r) => appears(r.title)),
   };
+}
+
+// The model answers with "skillGroups" (any category names). The older shape
+// with two fixed lists is still understood.
+function skillGroupsFrom(json) {
+  if (json && Array.isArray(json.skillGroups)) {
+    return json.skillGroups.map((g) => ({ name: g && (g.category || g.name), items: g && g.items }));
+  }
+  const skills = (json && json.skills) || {};
+  if (Array.isArray(skills.categories)) return skills.categories;
+  return [
+    { name: 'Programming Languages', items: skills.programmingLanguages },
+    { name: 'Frameworks/Tools', items: skills.frameworksTools },
+  ];
 }
 
 async function extractWithAi(text, sourceLabel) {
@@ -97,16 +117,7 @@ async function extractWithAi(text, sourceLabel) {
     temperature: 0,
   });
 
-  const skills = (json && json.skills) || {};
-  const shaped = sanitizeProfile({
-    ...json,
-    skills: {
-      categories: [
-        { name: 'Programming Languages', items: skills.programmingLanguages },
-        { name: 'Frameworks/Tools', items: skills.frameworksTools },
-      ],
-    },
-  });
+  const shaped = sanitizeProfile({ ...json, skills: { categories: skillGroupsFrom(json) } });
   return groundInSource(shaped, clipped);
 }
 
@@ -116,6 +127,9 @@ function counts(profile) {
     education: profile.education.length,
     projects: profile.projects.length,
     skills: profile.skills.categories.reduce((n, c) => n + c.items.length, 0),
+    leadership: (profile.leadership || []).length,
+    awards: (profile.awards || []).length,
+    research: (profile.research || []).length,
     certifications: profile.certifications.length,
     languages: profile.languages.length,
   };
@@ -123,7 +137,10 @@ function counts(profile) {
 
 function looksEmpty(profile) {
   const c = counts(profile);
-  return !profile.personalInfo.fullName && !c.experience && !c.education && !c.projects && !c.skills;
+  return (
+    !profile.personalInfo.fullName &&
+    !c.experience && !c.education && !c.projects && !c.skills && !c.leadership && !c.awards && !c.research
+  );
 }
 
 async function fromText(text, sourceLabel = 'Pasted text') {

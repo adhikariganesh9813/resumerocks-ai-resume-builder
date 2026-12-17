@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/css/style.css?v=12" />
+<link rel="stylesheet" href="/css/style.css?v=13" />
 </head>
 <body>
 
@@ -102,20 +102,24 @@
           <input type="email" id="email" placeholder="you@example.com" required />
         </div>
         <div class="form-field">
-          <label for="phone">Phone</label>
+          <label for="phone">Phone <span class="field-optional">(optional)</span></label>
           <input type="text" id="phone" placeholder="+1 (555) 123-4567" />
         </div>
         <div class="form-field">
-          <label for="location">Location</label>
+          <label for="location">Location <span class="field-optional">(optional)</span></label>
           <input type="text" id="location" placeholder="City, State" />
         </div>
         <div class="form-field">
-          <label for="linkedin">LinkedIn URL</label>
+          <label for="linkedin">LinkedIn URL <span class="field-optional">(optional)</span></label>
           <input type="text" id="linkedin" placeholder="linkedin.com/in/yourname" />
         </div>
         <div class="form-field">
-          <label for="github">GitHub URL</label>
+          <label for="github">GitHub URL <span class="field-optional">(optional)</span></label>
           <input type="text" id="github" placeholder="github.com/yourname" />
+        </div>
+        <div class="form-field">
+          <label for="website">Portfolio / Website <span class="field-optional">(optional)</span></label>
+          <input type="text" id="website" placeholder="yourname.com or behance.net/yourname" />
         </div>
       </div>
     </section>
@@ -128,21 +132,29 @@
       </div>
     </section>
 
-    <section class="card">
-      <h2 class="card-title">Technical Skills</h2>
-      <div class="form-field">
-        <label>Programming Languages</label>
-        <div class="tag-input" id="skills-programming">
-          <div class="tags"></div>
-          <input type="text" class="tag-entry" placeholder="Type a language, press Enter" />
-        </div>
+    <section class="card" id="skills-card">
+      <h2 class="card-title">Skills <span class="optional-badge">Optional</span></h2>
+      <p class="card-subtitle">Start from the field closest to yours, then rename, add or remove categories. Leave it empty to skip this section.</p>
+      <div class="preset-row" role="group" aria-label="Start from a field">
+        <span class="preset-label">Start from:</span>
+        <button type="button" class="preset-chip" data-preset="tech">Tech &amp; IT</button>
+        <button type="button" class="preset-chip" data-preset="business">Business</button>
+        <button type="button" class="preset-chip" data-preset="healthcare">Healthcare</button>
+        <button type="button" class="preset-chip" data-preset="design">Design &amp; Arts</button>
+        <button type="button" class="preset-chip" data-preset="education">Education</button>
+        <button type="button" class="preset-chip" data-preset="general">General</button>
       </div>
-      <div class="form-field">
-        <label>Frameworks / Tools</label>
-        <div class="tag-input" id="skills-frameworks">
-          <div class="tags"></div>
-          <input type="text" class="tag-entry" placeholder="Type a tool, press Enter" />
-        </div>
+      <div id="skill-categories" class="skill-categories"></div>
+      <div class="skills-footer">
+        <button type="button" class="btn-add" id="add-skill-category">+ Add category</button>
+        <label class="skills-heading-field">
+          <span>Heading on your resume</span>
+          <select id="skills-title">
+            <option value="">Automatic</option>
+            <option value="Skills">Skills</option>
+            <option value="Technical Skills">Technical Skills</option>
+          </select>
+        </label>
       </div>
     </section>
 
@@ -156,14 +168,14 @@
 
     <section class="card">
       <div class="card-header-row">
-        <h2 class="card-title">Certifications</h2>
+        <h2 class="card-title">Certifications <span class="optional-badge">Optional</span></h2>
         <button type="button" class="btn-add" data-add="certification">+ Add Certification</button>
       </div>
       <div id="certifications-list" class="entry-list"></div>
     </section>
 
     <section class="card">
-      <h2 class="card-title">Relevant Coursework</h2>
+      <h2 class="card-title">Relevant Coursework <span class="optional-badge">Optional</span></h2>
       <div class="form-field">
         <div class="tag-input" id="coursework">
           <div class="tags"></div>
@@ -174,7 +186,7 @@
 
     <section class="card">
       <div class="card-header-row">
-        <h2 class="card-title">Professional Experience</h2>
+        <h2 class="card-title">Professional Experience <span class="optional-badge">Optional</span></h2>
         <button type="button" class="btn-add" data-add="experience">+ Add Experience</button>
       </div>
       <div id="experience-list" class="entry-list"></div>
@@ -182,18 +194,55 @@
 
     <section class="card">
       <div class="card-header-row">
-        <h2 class="card-title">Key Projects</h2>
+        <h2 class="card-title">Key Projects <span class="optional-badge">Optional</span></h2>
         <button type="button" class="btn-add" data-add="project">+ Add Project</button>
       </div>
       <div id="projects-list" class="entry-list"></div>
     </section>
 
+    <section class="card optional-section" id="leadership-card" hidden>
+      <div class="card-header-row">
+        <h2 class="card-title">Leadership &amp; Activities <span class="optional-badge">Optional</span></h2>
+        <button type="button" class="btn-add" data-add="leadership">+ Add Activity</button>
+      </div>
+      <p class="card-subtitle">Clubs, student organizations, team roles and other activities.</p>
+      <div id="leadership-list" class="entry-list"></div>
+    </section>
+
+    <section class="card optional-section" id="research-card" hidden>
+      <div class="card-header-row">
+        <h2 class="card-title">Research &amp; Publications <span class="optional-badge">Optional</span></h2>
+        <button type="button" class="btn-add" data-add="research">+ Add Research</button>
+      </div>
+      <p class="card-subtitle">Papers, posters, a thesis or research projects.</p>
+      <div id="research-list" class="entry-list"></div>
+    </section>
+
+    <section class="card optional-section" id="awards-card" hidden>
+      <div class="card-header-row">
+        <h2 class="card-title">Awards &amp; Honors <span class="optional-badge">Optional</span></h2>
+        <button type="button" class="btn-add" data-add="award">+ Add Award</button>
+      </div>
+      <p class="card-subtitle">Scholarships, dean's list, competitions and other recognition.</p>
+      <div id="awards-list" class="entry-list"></div>
+    </section>
+
     <section class="card">
       <div class="card-header-row">
-        <h2 class="card-title">Languages</h2>
+        <h2 class="card-title">Languages <span class="optional-badge">Optional</span></h2>
         <button type="button" class="btn-add" data-add="language">+ Add Language</button>
       </div>
       <div id="languages-list" class="entry-list entry-list-inline"></div>
+    </section>
+
+    <section class="card add-section-card" id="add-section-card">
+      <h2 class="card-title">Add a section <span class="optional-badge">Optional</span></h2>
+      <p class="card-subtitle">Add only what helps your story. Every section is optional, and empty ones never appear on your resume.</p>
+      <div class="add-section-buttons">
+        <button type="button" class="add-section-btn" data-section="leadership"><strong>+ Leadership &amp; Activities</strong><span>Clubs, student organizations, team roles</span></button>
+        <button type="button" class="add-section-btn" data-section="research"><strong>+ Research &amp; Publications</strong><span>Papers, posters, research projects</span></button>
+        <button type="button" class="add-section-btn" data-section="awards"><strong>+ Awards &amp; Honors</strong><span>Scholarships, dean's list, competitions</span></button>
+      </div>
     </section>
 
   </form>
@@ -332,6 +381,110 @@
   </div>
 </template>
 
+<template id="skill-category-template">
+  <div class="skill-category">
+    <div class="skill-category-head">
+      <input type="text" class="skill-category-name" placeholder="Category name, e.g. Software" aria-label="Category name" />
+      <button type="button" class="btn-remove" aria-label="Remove category">✕</button>
+    </div>
+    <div class="tag-input">
+      <div class="tags"></div>
+      <input type="text" class="tag-entry" placeholder="Type a skill, press Enter" />
+    </div>
+  </div>
+</template>
+
+<template id="leadership-template">
+  <div class="entry-card" data-type="leadership">
+    <div class="entry-card-header">
+      <span class="entry-card-title">Activity</span>
+      <button type="button" class="btn-remove" aria-label="Remove">✕</button>
+    </div>
+    <div class="form-grid">
+      <div class="form-field">
+        <label>Organization</label>
+        <input type="text" data-field="organization" placeholder="Student Nurses Association" />
+      </div>
+      <div class="form-field">
+        <label>Role</label>
+        <input type="text" data-field="role" placeholder="President" />
+      </div>
+      <div class="form-field">
+        <label>Location (optional)</label>
+        <input type="text" data-field="location" placeholder="City, State" />
+      </div>
+      <div class="form-field">
+        <label>Start Date</label>
+        <input type="text" data-field="startDate" placeholder="August 2024" />
+      </div>
+      <div class="form-field">
+        <label>End Date</label>
+        <input type="text" data-field="endDate" placeholder="Present" />
+      </div>
+    </div>
+    <div class="bullets-section">
+      <label>Bullet Points (optional)</label>
+      <div class="bullets-list"></div>
+      <button type="button" class="btn-add-bullet">+ Add bullet</button>
+    </div>
+  </div>
+</template>
+
+<template id="research-template">
+  <div class="entry-card" data-type="research">
+    <div class="entry-card-header">
+      <span class="entry-card-title">Research / Publication</span>
+      <button type="button" class="btn-remove" aria-label="Remove">✕</button>
+    </div>
+    <div class="form-grid">
+      <div class="form-field">
+        <label>Title</label>
+        <input type="text" data-field="title" placeholder="Paper, poster or project title" />
+      </div>
+      <div class="form-field">
+        <label>Where (optional)</label>
+        <input type="text" data-field="venue" placeholder="Journal, conference or lab" />
+      </div>
+      <div class="form-field">
+        <label>Date (optional)</label>
+        <input type="text" data-field="date" placeholder="April 2025" />
+      </div>
+      <div class="form-field">
+        <label>Link or DOI (optional)</label>
+        <input type="text" data-field="link" placeholder="doi.org/..." />
+      </div>
+    </div>
+    <div class="bullets-section">
+      <label>Description (optional)</label>
+      <div class="bullets-list"></div>
+      <button type="button" class="btn-add-bullet">+ Add bullet</button>
+    </div>
+  </div>
+</template>
+
+<template id="award-template">
+  <div class="entry-card" data-type="award">
+    <div class="entry-card-header">
+      <span class="entry-card-title">Award</span>
+      <button type="button" class="btn-remove" aria-label="Remove">✕</button>
+    </div>
+    <div class="form-grid">
+      <div class="form-field">
+        <label>Award or honor</label>
+        <input type="text" data-field="name" placeholder="Dean's List" />
+      </div>
+      <div class="form-field">
+        <label>Given by (optional)</label>
+        <input type="text" data-field="issuer" placeholder="University or organization" />
+      </div>
+      <div class="form-field">
+        <label>Date (optional)</label>
+        <input type="text" data-field="date" placeholder="May 2024" />
+      </div>
+    </div>
+  </div>
+</template>
+
 <template id="language-template">
   <div class="entry-card entry-card-inline" data-type="language">
     <div class="form-grid form-grid-inline">
@@ -363,8 +516,8 @@
   </div>
 </template>
 
-<script src="/js/api.js?v=12"></script>
-<script src="/js/linkedin-import.js?v=12"></script>
-<script src="/js/profile.js?v=12"></script>
+<script src="/js/api.js?v=13"></script>
+<script src="/js/linkedin-import.js?v=13"></script>
+<script src="/js/profile.js?v=13"></script>
 </body>
 </html>

@@ -29,19 +29,22 @@ CREATE TABLE IF NOT EXISTS profiles (
   location      VARCHAR(255),
   linkedin_url  VARCHAR(255),
   github_url    VARCHAR(255),
+  website_url   VARCHAR(255),              -- portfolio / personal website
   summary       TEXT,
+  skills_title  VARCHAR(50),               -- "Skills" or "Technical Skills"; empty = chosen from the categories
   created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_profiles_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =========================================================
--- skills — flat rows, tagged with one of the two fixed categories
+-- skills — flat rows, tagged with a category the user names
+-- ("Programming Languages", "Clinical Skills", "Software", ...)
 -- =========================================================
 CREATE TABLE IF NOT EXISTS skills (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   profile_id  INT UNSIGNED NOT NULL,
-  category    ENUM('Programming Languages', 'Frameworks/Tools') NOT NULL,
+  category    VARCHAR(100) NOT NULL,
   value       VARCHAR(255) NOT NULL,
   CONSTRAINT fk_skills_profile FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -138,6 +141,56 @@ CREATE TABLE IF NOT EXISTS languages (
   name         VARCHAR(100),
   proficiency  VARCHAR(50),
   CONSTRAINT fk_languages_profile FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =========================================================
+-- Optional sections (all may be empty; empty ones never appear on the resume)
+-- =========================================================
+-- Leadership & Activities: clubs, student organizations, team roles.
+CREATE TABLE IF NOT EXISTS leadership (
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  profile_id    INT UNSIGNED NOT NULL,
+  organization  VARCHAR(255),
+  role          VARCHAR(255),
+  location      VARCHAR(255),
+  start_date    VARCHAR(50),
+  end_date      VARCHAR(50),
+  CONSTRAINT fk_leadership_profile FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS leadership_bullets (
+  id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  leadership_id  INT UNSIGNED NOT NULL,
+  bullet_text    TEXT NOT NULL,
+  CONSTRAINT fk_leadership_bullets_leadership FOREIGN KEY (leadership_id) REFERENCES leadership(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Awards & Honors: scholarships, dean's list, competitions.
+CREATE TABLE IF NOT EXISTS awards (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  profile_id  INT UNSIGNED NOT NULL,
+  name        VARCHAR(255),
+  issuer      VARCHAR(255),
+  award_date  VARCHAR(50),
+  CONSTRAINT fk_awards_profile FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Research & Publications: papers, posters, research projects.
+CREATE TABLE IF NOT EXISTS research (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  profile_id  INT UNSIGNED NOT NULL,
+  title       VARCHAR(500),
+  venue       VARCHAR(255),
+  pub_date    VARCHAR(50),
+  link        VARCHAR(500),
+  CONSTRAINT fk_research_profile FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS research_bullets (
+  id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  research_id  INT UNSIGNED NOT NULL,
+  bullet_text  TEXT NOT NULL,
+  CONSTRAINT fk_research_bullets_research FOREIGN KEY (research_id) REFERENCES research(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =========================================================

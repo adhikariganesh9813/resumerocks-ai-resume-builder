@@ -83,6 +83,9 @@ function buildUserPrompt({ resume, jobDescription, resumeType }) {
       status: e.completed ? 'completed - already earned' : `IN PROGRESS - not yet earned (expected ${e.endDate || 'later'})`,
     })),
     certifications: (resume.certifications || []).map((c) => c.name),
+    leadershipAndActivities: (resume.leadership || []).map(({ organization, role, bullets }) => ({ organization, role, bullets })),
+    awardsAndHonors: (resume.awards || []).map((a) => [a.name, a.issuer].filter(Boolean).join(', ')),
+    researchAndPublications: (resume.research || []).map(({ title, venue, bullets }) => ({ title, venue, bullets })),
   };
 
   return `${tone}

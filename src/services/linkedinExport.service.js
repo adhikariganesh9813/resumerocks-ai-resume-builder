@@ -6,7 +6,7 @@
 // Files used (names as LinkedIn ships them; any may be missing):
 //   Profile.csv, Email Addresses.csv, PhoneNumbers.csv, Positions.csv,
 //   Education.csv, Skills.csv, Languages.csv, Certifications.csv,
-//   Projects.csv, Courses.csv
+//   Projects.csv, Courses.csv, Honors.csv, Publications.csv, Organizations.csv
 
 const { normalizeProficiency } = require('./profileShape');
 
@@ -137,11 +137,31 @@ function parseLinkedInExport(buffer) {
   const certifications = readTable(zip, 'Certifications.csv', 'Name');
   const projects = readTable(zip, 'Projects.csv', 'Title');
   const courses = readTable(zip, 'Courses.csv', 'Name');
+  const honors = readTable(zip, 'Honors.csv', 'Title');
+  const publications = readTable(zip, 'Publications.csv', 'Name');
+  const organizations = readTable(zip, 'Organizations.csv', 'Name');
 
   const primaryEmail =
     (emails.find((e) => /yes/i.test(e.Primary)) || emails[0] || {})['Email Address'] || '';
   const websites = String(profileRow.Websites || '');
   const github = (websites.match(/github\.com\/[\w.-]+/i) || [''])[0];
+  // LinkedIn lists websites as "[PORTFOLIO:https://...],[OTHER:...]". The first
+  // one that is not GitHub or LinkedIn is the portfolio.
+  const website =
+    (websites.match(/(https?:\/\/[^\s,\]]+|www\.[^\s,\]]+)/gi) || []).find(
+      (url) => !/github\.com|linkedin\.com/i.test(url)
+    ) || '';
+
+  // The two technical categories when the skills include programming
+  // languages; otherwise one plain "Skills" list (a nurse's or a marketer's
+  // skills are not "Frameworks/Tools").
+  const programming = skills.filter((s) => LANGUAGE_SKILLS.has(s.toLowerCase()));
+  const skillCategories = programming.length
+    ? [
+        { name: 'Programming Languages', items: programming },
+        { name: 'Frameworks/Tools', items: skills.filter((s) => !LANGUAGE_SKILLS.has(s.toLowerCase())) },
+      ]
+    : [{ name: 'Skills', items: skills }];
   const thisYear = new Date().getFullYear();
 
   // Project technologies are not a LinkedIn field; a skill named in a project's
@@ -162,14 +182,10 @@ function parseLinkedInExport(buffer) {
       location: profileRow['Geo Location'] || '',
       linkedin: '',
       github,
+      website,
     },
     summary: profileRow.Summary || '',
-    skills: {
-      categories: [
-        { name: 'Programming Languages', items: skills.filter((s) => LANGUAGE_SKILLS.has(s.toLowerCase())) },
-        { name: 'Frameworks/Tools', items: skills.filter((s) => !LANGUAGE_SKILLS.has(s.toLowerCase())) },
-      ],
-    },
+    skills: { title: '', categories: skillCategories },
     education: education.map((e) => {
       const end = formatDate(e['End Date']);
       return {
@@ -199,6 +215,22 @@ function parseLinkedInExport(buffer) {
       bullets: toBullets(p.Description),
     })),
     languages: languages.map((l) => ({ name: l.Name, proficiency: normalizeProficiency(l.Proficiency) })),
+    leadership: organizations.map((o) => ({
+      organization: o.Name,
+      role: o.Position || '',
+      location: '',
+      startDate: formatDate(o['Started On']),
+      endDate: formatDate(o['Finished On']),
+      bullets: toBullets(o.Description),
+    })),
+    awards: honors.map((h) => ({ name: h.Title, issuer: '', date: formatDate(h['Issued On']) })),
+    research: publications.map((p) => ({
+      title: p.Name,
+      venue: p.Publisher || '',
+      date: formatDate(p['Published On']),
+      link: p.Url || '',
+      bullets: toBullets(p.Description),
+    })),
   };
 }
 

@@ -1,7 +1,16 @@
 const { query, withTransaction } = require('../config/db');
-const { sanitizeProfile } = require('./profileShape');
+const { sanitizeProfile, SKILL_CATEGORIES } = require('./profileShape');
+const migrations = require('../config/migrate');
 
-const SKILL_CATEGORIES = ['Programming Languages', 'Frameworks/Tools'];
+// The optional sections and free skill categories need migration 003. If it
+// could not run on this database, profiles keep working the old way.
+const sectionsReady = () => migrations.state.sectionsReady;
+
+const idList = (ids) => ids.map(() => '?').join(',');
+
+async function childRows(sql, ids) {
+  return ids.length ? query(sql.replace('(?)', `(${idList(ids)})`), ids) : [];
+}
 
 async function getProfileRow(userId) {
   const rows = await query('SELECT * FROM profiles WHERE user_id = ?', [userId]);
@@ -34,6 +43,34 @@ async function getProfile(userId) {
       query('SELECT id, name, link FROM projects WHERE profile_id = ? ORDER BY id', [profileId]),
       query('SELECT name, proficiency FROM languages WHERE profile_id = ? ORDER BY id', [profileId]),
     ]);
+
+  const ready = sectionsReady();
+  const [leadership, awards, research] = ready
+    ? await Promise.all([
+        query(
+          'SELECT id, organization, role, location, start_date, end_date FROM leadership WHERE profile_id = ? ORDER BY id',
+          [profileId]
+        ),
+        query('SELECT name, issuer, award_date FROM awards WHERE profile_id = ? ORDER BY id', [profileId]),
+        query('SELECT id, title, venue, pub_date, link FROM research WHERE profile_id = ? ORDER BY id', [profileId]),
+      ])
+    : [[], [], []];
+  const [leadershipBullets, researchBullets] = await Promise.all([
+    childRows(
+      'SELECT leadership_id, bullet_text FROM leadership_bullets WHERE leadership_id IN (?) ORDER BY id',
+      leadership.map((e) => e.id)
+    ),
+    childRows(
+      'SELECT research_id, bullet_text FROM research_bullets WHERE research_id IN (?) ORDER BY id',
+      research.map((e) => e.id)
+    ),
+  ]);
+
+  // Categories in the order they were first saved.
+  const categoryNames = [];
+  skills.forEach((row) => {
+    if (!categoryNames.includes(row.category)) categoryNames.push(row.category);
+  });
 
   const experienceIds = experience.map((e) => e.id);
   const projectIds = projects.map((p) => p.id);
@@ -70,10 +107,12 @@ async function getProfile(userId) {
       location: profile.location || '',
       linkedin: profile.linkedin_url || '',
       github: profile.github_url || '',
+      website: profile.website_url || '',
     },
     summary: profile.summary || '',
     skills: {
-      categories: SKILL_CATEGORIES.map((name) => ({
+      title: profile.skills_title || '',
+      categories: categoryNames.map((name) => ({
         name,
         items: skills.filter((s) => s.category === name).map((s) => s.value),
       })),
@@ -114,6 +153,22 @@ async function getProfile(userId) {
       name: l.name || '',
       proficiency: l.proficiency || '',
     })),
+    leadership: leadership.map((e) => ({
+      organization: e.organization || '',
+      role: e.role || '',
+      location: e.location || '',
+      startDate: e.start_date || '',
+      endDate: e.end_date || '',
+      bullets: leadershipBullets.filter((b) => b.leadership_id === e.id).map((b) => b.bullet_text),
+    })),
+    awards: awards.map((a) => ({ name: a.name || '', issuer: a.issuer || '', date: a.award_date || '' })),
+    research: research.map((r) => ({
+      title: r.title || '',
+      venue: r.venue || '',
+      date: r.pub_date || '',
+      link: r.link || '',
+      bullets: researchBullets.filter((b) => b.research_id === r.id).map((b) => b.bullet_text),
+    })),
   };
 }
 
@@ -127,6 +182,7 @@ async function saveProfile(userId, rawProfileData) {
   const profileId = profile.id;
 
   const personal = profileData.personalInfo || {};
+  const ready = sectionsReady();
 
   await withTransaction(async (conn) => {
     await conn.execute(
@@ -143,6 +199,13 @@ async function saveProfile(userId, rawProfileData) {
         profileId,
       ]
     );
+    if (ready) {
+      await conn.execute('UPDATE profiles SET website_url = ?, skills_title = ? WHERE id = ?', [
+        personal.website || null,
+        (profileData.skills && profileData.skills.title) || null,
+        profileId,
+      ]);
+    }
 
     // Bullets/technologies are removed automatically via ON DELETE CASCADE
     // when their parent experience/project rows go.
@@ -154,13 +217,15 @@ async function saveProfile(userId, rawProfileData) {
       'experience',
       'projects',
       'languages',
+      ...(ready ? ['leadership', 'awards', 'research'] : []),
     ]) {
       await conn.execute(`DELETE FROM ${table} WHERE profile_id = ?`, [profileId]);
     }
 
     const categories = (profileData.skills && profileData.skills.categories) || [];
     for (const category of categories) {
-      if (!SKILL_CATEGORIES.includes(category.name)) continue;
+      // Before migration 003 the column only accepts the two original names.
+      if (!ready && !SKILL_CATEGORIES.includes(category.name)) continue;
       for (const value of category.items || []) {
         await conn.execute('INSERT INTO skills (profile_id, category, value) VALUES (?, ?, ?)', [
           profileId,
@@ -248,6 +313,51 @@ async function saveProfile(userId, rawProfileData) {
         entry.name || null,
         entry.proficiency || null,
       ]);
+    }
+
+    if (!ready) return;
+
+    for (const entry of profileData.leadership || []) {
+      const [result] = await conn.execute(
+        `INSERT INTO leadership (profile_id, organization, role, location, start_date, end_date)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          profileId,
+          entry.organization || null,
+          entry.role || null,
+          entry.location || null,
+          entry.startDate || null,
+          entry.endDate || null,
+        ]
+      );
+      for (const bullet of entry.bullets || []) {
+        await conn.execute('INSERT INTO leadership_bullets (leadership_id, bullet_text) VALUES (?, ?)', [
+          result.insertId,
+          bullet,
+        ]);
+      }
+    }
+
+    for (const entry of profileData.awards || []) {
+      await conn.execute('INSERT INTO awards (profile_id, name, issuer, award_date) VALUES (?, ?, ?, ?)', [
+        profileId,
+        entry.name || null,
+        entry.issuer || null,
+        entry.date || null,
+      ]);
+    }
+
+    for (const entry of profileData.research || []) {
+      const [result] = await conn.execute(
+        'INSERT INTO research (profile_id, title, venue, pub_date, link) VALUES (?, ?, ?, ?, ?)',
+        [profileId, entry.title || null, entry.venue || null, entry.date || null, entry.link || null]
+      );
+      for (const bullet of entry.bullets || []) {
+        await conn.execute('INSERT INTO research_bullets (research_id, bullet_text) VALUES (?, ?)', [
+          result.insertId,
+          bullet,
+        ]);
+      }
     }
   });
 

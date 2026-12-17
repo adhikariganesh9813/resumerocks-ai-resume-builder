@@ -7,11 +7,11 @@
 
 const { query } = require('./db');
 
-const state = { linkedinReady: false, ran: false };
+const state = { linkedinReady: false, sectionsReady: false, ran: false };
 
 async function columnInfo(table, column) {
   const rows = await query(
-    `SELECT IS_NULLABLE AS nullable FROM information_schema.COLUMNS
+    `SELECT IS_NULLABLE AS nullable, DATA_TYPE AS type FROM information_schema.COLUMNS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
     [table, column]
   );
@@ -50,6 +50,35 @@ async function ensureSchema() {
   });
 
   state.linkedinReady = passwordOptional && linkedinColumn;
+
+  // 003 - resumes for every background (db/migrations/003_flexible_sections.sql)
+  const fs = require('fs');
+  const path = require('path');
+  const sql = fs.readFileSync(path.join(__dirname, '../../db/migrations/003_flexible_sections.sql'), 'utf8');
+  const createTables = sql
+    .split(';')
+    .map((s) => s.replace(/^\s*--.*$/gm, '').trim())
+    .filter((s) => /^CREATE TABLE/i.test(s));
+
+  const freeCategories = await step('skills.category free text', async () => {
+    const col = await columnInfo('skills', 'category');
+    if (col && col.type === 'enum') await query('ALTER TABLE skills MODIFY category VARCHAR(100) NOT NULL');
+  });
+  const skillsTitle = await step('profiles.skills_title', async () => {
+    if (!(await columnInfo('profiles', 'skills_title'))) {
+      await query('ALTER TABLE profiles ADD COLUMN skills_title VARCHAR(50) NULL AFTER summary');
+    }
+  });
+  const website = await step('profiles.website_url', async () => {
+    if (!(await columnInfo('profiles', 'website_url'))) {
+      await query('ALTER TABLE profiles ADD COLUMN website_url VARCHAR(255) NULL AFTER github_url');
+    }
+  });
+  const tables = await step('leadership, awards and research tables', async () => {
+    for (const statement of createTables) await query(statement);
+  });
+
+  state.sectionsReady = freeCategories && skillsTitle && website && tables;
   state.ran = true;
 }
 

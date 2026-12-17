@@ -11,6 +11,8 @@ const { groundInSource } = require('../src/services/import.service');
 const resumePrompt = require('../src/prompts/resume.prompt');
 const coverLetterPrompt = require('../src/prompts/coverLetter.prompt');
 const { noLongDashes, noLongDashesDeep } = require('../src/services/dashes');
+const layout = require('../src/services/resumeLayout');
+const { renderResumeHtml } = require('../src/services/resumeRender.service');
 const { linkedinZip } = require('./fixtures');
 
 const { normalizeAiOutput, checkedBullets, inventedNumbers, inventedTech, stripLabel, techTerms } = _internal;
@@ -237,7 +239,7 @@ test('AI extraction results are grounded in the source text', () => {
   });
   const g = groundInSource(p, 'Engineer at Acme. Used Airflow daily.');
   assert.deepEqual(g.experience.map((e) => e.company), ['Acme']);
-  assert.deepEqual(g.skills.categories[1].items, ['Airflow']);
+  assert.deepEqual(g.skills.categories.find((c) => c.name === 'Frameworks/Tools').items, ['Airflow']);
 });
 
 test('noLongDashes: removes em and en dashes from generated text', () => {
@@ -260,4 +262,107 @@ test('prompts tell the model not to use long dashes, and contain none', () => {
   assert.match(resumeSystem, /NEVER use em dashes or en dashes/);
   assert.match(coverLetterPrompt.SYSTEM_PROMPT, /NEVER use em dashes or en dashes/);
   assert.ok(!/[\u2013\u2014]/.test(resumeSystem + coverLetterPrompt.SYSTEM_PROMPT));
+});
+
+// ---------- Resumes for every background ----------
+
+test('skills: any category names, merged by name, empty ones dropped, heading kept', () => {
+  const p = sanitizeProfile({
+    skills: {
+      title: 'Skills',
+      categories: [
+        { name: 'Clinical Skills', items: ['Triage', 'IV therapy'] },
+        { name: 'clinical skills', items: ['Wound care', 'Triage'] },
+        { name: 'Medical Software', items: ['Epic'] },
+        { name: 'Empty', items: [] },
+        { name: '', items: ['orphan'] },
+      ],
+    },
+  });
+  assert.equal(p.skills.title, 'Skills');
+  assert.deepEqual(p.skills.categories, [
+    { name: 'Clinical Skills', items: ['Triage', 'IV therapy', 'Wound care'] },
+    { name: 'Medical Software', items: ['Epic'] },
+  ]);
+});
+
+test('optional sections are cleaned and empty entries dropped', () => {
+  const p = sanitizeProfile({
+    personalInfo: { website: ' janedoe.design ' },
+    leadership: [{ organization: 'Nursing Club', role: 'President', bullets: ['\u2022 Led 40 members'] }, { organization: '' }],
+    awards: [{ name: "Dean's List", issuer: 'Texas Tech', date: '2024' }, { name: '' }],
+    research: [{ title: 'Sleep and recovery', venue: 'TTUHSC poster', bullets: [] }, { title: '' }],
+  });
+  assert.equal(p.personalInfo.website, 'janedoe.design');
+  assert.deepEqual(p.leadership.map((e) => [e.organization, e.role, e.bullets]), [['Nursing Club', 'President', ['Led 40 members']]]);
+  assert.equal(p.awards.length, 1);
+  assert.equal(p.research.length, 1);
+});
+
+test('skills heading: chosen title, else Technical Skills for tech categories, else Skills', () => {
+  assert.equal(layout.skillsHeading({ title: 'Skills', categories: [{ name: 'Programming Languages', items: ['Python'] }] }), 'Skills');
+  assert.equal(layout.skillsHeading({ categories: [{ name: 'Programming Languages', items: ['Python'] }] }), 'Technical Skills');
+  assert.equal(layout.skillsHeading({ categories: [{ name: 'Clinical Skills', items: ['Triage'] }] }), 'Skills');
+  // One plain "Skills" list has no label.
+  assert.deepEqual(layout.skillRows({ categories: [{ name: 'Skills', items: ['Excel', 'Sales'] }] }), [{ label: null, text: 'Excel, Sales' }]);
+});
+
+test('section order: students lead with education, experienced people with experience', () => {
+  const student = { education: [{ institution: 'U', completed: false }], experience: [{ company: 'A' }] };
+  const noJobs = { education: [{ institution: 'U', completed: true }], experience: [] };
+  const experienced = { education: [{ institution: 'U', completed: true }], experience: [{ company: 'A' }] };
+  assert.deepEqual(layout.sectionOrder(student).slice(0, 3), ['summary', 'education', 'skills']);
+  assert.deepEqual(layout.sectionOrder(noJobs).slice(0, 3), ['summary', 'education', 'skills']);
+  assert.deepEqual(layout.sectionOrder(experienced).slice(0, 3), ['summary', 'skills', 'experience']);
+});
+
+test('resume HTML shows the new sections, the portfolio link and the chosen skills heading', () => {
+  const html = renderResumeHtml({
+    personalInfo: { fullName: 'Jane Doe', website: 'janedoe.design' },
+    summary: 'Nurse.',
+    skills: { title: '', categories: [{ name: 'Clinical Skills', items: ['Triage'] }] },
+    education: [{ institution: 'TTUHSC', degree: 'BSN', completed: false, endDate: 'May 2027' }],
+    certifications: [],
+    coursework: [],
+    experience: [],
+    projects: [],
+    languages: [],
+    leadership: [{ organization: 'Nursing Club', role: 'President', bullets: ['Led 40 members.'] }],
+    awards: [{ name: "Dean's List", issuer: 'TTUHSC', date: '2024' }],
+    research: [{ title: 'Sleep and recovery', venue: 'Poster', date: '2025', bullets: [] }],
+  });
+  for (const text of ['Portfolio:', 'janedoe.design', '>Skills<', 'Clinical Skills', 'Leadership &amp; Activities', 'Nursing Club', 'Awards &amp; Honors', "Dean's List, TTUHSC (2024)", 'Research &amp; Publications', 'Sleep and recovery']) {
+    assert.ok(html.includes(text.replace("'", '&#39;')) || html.includes(text), `missing ${text}`);
+  }
+  assert.ok(!html.includes('Technical Skills'));
+  assert.ok(html.indexOf('Education') < html.indexOf('Clinical Skills'), 'student: education before skills');
+});
+
+test('LinkedIn export: non-technical skills become one "Skills" list; honors, publications and organizations are read', () => {
+  const zip = new AdmZip();
+  const csv = (rows) => Buffer.from(rows.map((r) => r.map((v) => `"${v}"`).join(',')).join('\n'));
+  zip.addFile('Profile.csv', csv([['First Name', 'Last Name', 'Websites'], ['Jane', 'Doe', '[PORTFOLIO:https://janedoe.design],[OTHER:https://github.com/jane]']]));
+  zip.addFile('Skills.csv', csv([['Name'], ['Patient Care'], ['Triage']]));
+  zip.addFile('Honors.csv', csv([['Title', 'Description', 'Issued On'], ["Dean's List", '', 'May 2024']]));
+  zip.addFile('Publications.csv', csv([['Name', 'Published On', 'Description', 'Publisher', 'Url'], ['Sleep and recovery', 'Apr 2025', 'Poster study.', 'TTUHSC', '']]));
+  zip.addFile('Organizations.csv', csv([['Name', 'Position', 'Description', 'Started On', 'Finished On'], ['Nursing Club', 'President', 'Led meetings.', 'Aug 2023', '']]));
+  const p = parseLinkedInExport(zip.toBuffer());
+  assert.deepEqual(p.skills.categories, [{ name: 'Skills', items: ['Patient Care', 'Triage'] }]);
+  assert.equal(p.personalInfo.website, 'https://janedoe.design');
+  assert.equal(p.awards[0].name, "Dean's List");
+  assert.equal(p.research[0].title, 'Sleep and recovery');
+  assert.equal(p.leadership[0].organization, 'Nursing Club');
+  assert.equal(p.leadership[0].role, 'President');
+});
+
+test('grounding drops invented awards, organizations and publications', () => {
+  const p = sanitizeProfile({
+    awards: [{ name: "Dean's List" }, { name: 'Nobel Prize' }],
+    leadership: [{ organization: 'Nursing Club', role: 'President' }, { organization: 'Rotary', role: 'Chair' }],
+    research: [{ title: 'Sleep and recovery' }, { title: 'Quantum gravity' }],
+  });
+  const g = groundInSource(p, "Dean's List 2024. President of the Nursing Club. Poster: Sleep and recovery.");
+  assert.deepEqual(g.awards.map((a) => a.name), ["Dean's List"]);
+  assert.deepEqual(g.leadership.map((e) => e.organization), ['Nursing Club']);
+  assert.deepEqual(g.research.map((r) => r.title), ['Sleep and recovery']);
 });
