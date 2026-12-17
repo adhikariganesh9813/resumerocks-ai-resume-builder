@@ -12,7 +12,7 @@ I built it to learn core AI-engineering skills hands-on: structured-output promp
 
 ## Features
 
-- **Import instead of typing.** Fill the profile from a **LinkedIn profile PDF**, the **LinkedIn data archive (.zip)**, an existing **resume (PDF/DOCX)** or pasted text. The ZIP is parsed field by field; PDFs and Word files are structured by the LLM and every employer, school, certification and skill is checked against the source text. Imports merge into the form for review — nothing saves until the user does.
+- **Import instead of typing.** Fill the profile from a **LinkedIn profile PDF**, the **LinkedIn data archive (.zip)**, an existing **resume (PDF/DOCX)** or pasted text. The ZIP is parsed field by field; PDFs and Word files are structured by the LLM and every employer, school, certification and skill is checked against the source text. A guided **Import from LinkedIn** pop-up links straight to the user's own LinkedIn profile and shows where *Save to PDF* is; the import merges into the profile (keeping what the user already has) and saves.
 - **Continue with LinkedIn** (OpenID Connect) for sign-up/sign-in, pre-filling name and email. LinkedIn's API gives outside apps only name, email and photo, so work history comes from the exports above.
 - **Two resume types that actually differ.**
   - `basic_match` — polish only: grammar, spelling, tense, weak openings. Same content, same order, no job keywords added.

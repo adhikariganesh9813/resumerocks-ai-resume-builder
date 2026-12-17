@@ -1,4 +1,6 @@
 const TOKEN_KEY = 'resumerocks_token';
+// An import started on the dashboard, handed to the profile page to merge and save.
+const PENDING_IMPORT_KEY = 'resumerocks_pending_import';
 
 // Renamed from AfnoCV: carry over anything saved under the old keys so nobody
 // is signed out or loses their remembered settings by the rebrand.

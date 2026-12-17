@@ -303,8 +303,10 @@ async function save() {
     setTimeout(() => {
       if (!isDirty()) setStatus('');
     }, 3000);
+    return true;
   } catch (err) {
     setStatus(err.message, true);
+    return false;
   } finally {
     saveBtn.disabled = false;
   }
@@ -473,9 +475,43 @@ function describeCounts(c) {
   return parts.length ? parts.join(', ') : 'your details';
 }
 
+// Merges an import into the form and saves it straight away, so the user's only
+// job afterwards is the short "Still to fill in" list.
+async function applyImport(result) {
+  const current = withoutEmpty(serializeForm());
+  const mode = hasContent(current)
+    ? document.querySelector('input[name="importMode"]:checked').value
+    : 'replace';
+  const merged = mergeProfiles(current, result.profile, mode);
+
+  clearForm();
+  populateForm(merged);
+  if (!merged.education.length && !merged.experience.length) addBlankStarterEntries();
+  document.getElementById('import-mode').hidden = false;
+
+  const saved = await save();
+  refreshChecklist(result.source);
+  const what = `Imported ${describeCounts(result.counts)} from ${SOURCE_LABELS[result.source] || 'the file'}`;
+  setImportStatus(
+    saved
+      ? `${what} and saved it to your profile. Add anything listed under "Still to fill in" below.`
+      : `${what}. It could not be saved yet — review the form below, then click Save Profile.`,
+    saved ? 'done' : 'error'
+  );
+}
+
+// After an import, bring the result and the to-do list into view.
+function showImportResult() {
+  const checklist = document.getElementById('checklist');
+  (checklist.hidden ? document.getElementById('import-status') : checklist).scrollIntoView({
+    behavior: 'smooth',
+    block: 'center',
+  });
+}
+
 let importing = false;
-async function runImport(fileOrText) {
-  if (importing) return;
+async function importFile(fileOrText) {
+  if (importing) throw new Error('An import is already running.');
   importing = true;
   document.getElementById('dropzone').classList.add('is-busy');
   setImportStatus(
@@ -484,35 +520,39 @@ async function runImport(fileOrText) {
       : 'Reading your LinkedIn archive...',
     'busy'
   );
-
   try {
-    const result = await api.importProfile(fileOrText);
-    const current = withoutEmpty(serializeForm());
-    const mode = hasContent(current)
-      ? document.querySelector('input[name="importMode"]:checked').value
-      : 'replace';
-    const merged = mergeProfiles(current, result.profile, mode);
-
-    clearForm();
-    populateForm(merged);
-    if (!merged.education.length && !merged.experience.length) addBlankStarterEntries();
-    refreshChecklist(result.source);
-
-    setImportStatus(
-      `Imported ${describeCounts(result.counts)} from ${SOURCE_LABELS[result.source] || 'the file'}. ` +
-        'Review the form below, fill in anything listed under "Still to fill in", then click Save Profile.',
-      'done'
-    );
-    setStatus('Unsaved changes');
-    document.getElementById('import-mode').hidden = false;
+    await applyImport(await api.importProfile(fileOrText));
   } catch (err) {
     setImportStatus(err.message, 'error');
+    throw err;
   } finally {
     importing = false;
     document.getElementById('dropzone').classList.remove('is-busy');
     document.getElementById('import-file').value = '';
   }
 }
+
+// The plain dropzone and pasted text show errors in the import card itself.
+async function runImport(fileOrText) {
+  try {
+    await importFile(fileOrText);
+    showImportResult();
+  } catch (err) {}
+}
+
+// The guided LinkedIn pop-up shows its own errors and closes when done.
+async function importFromLinkedIn(file) {
+  await importFile(file);
+  setTimeout(() => {
+    LinkedInImport.close();
+    showImportResult();
+  }, 600);
+}
+
+document.querySelectorAll('[data-li-logo]').forEach((el) => (el.innerHTML = LinkedInImport.LOGO));
+document.querySelectorAll('[data-li-open]').forEach((btn) =>
+  btn.addEventListener('click', () => LinkedInImport.open(importFromLinkedIn))
+);
 
 const dropzone = document.getElementById('dropzone');
 document.getElementById('import-file').addEventListener('change', (e) => {
@@ -622,12 +662,27 @@ function refreshChecklist(source) {
   const importPanel = document.getElementById('import');
   const params = new URLSearchParams(window.location.search);
   const wantsImport = params.get('welcome') === '1' || window.location.hash === '#import';
+  let isNewProfile = false;
+  let pending = null;
+
+  // An import finished on the dashboard: merge and save it here.
+  if (params.get('imported') === '1') {
+    try {
+      pending = JSON.parse(sessionStorage.getItem(PENDING_IMPORT_KEY) || 'null');
+      sessionStorage.removeItem(PENDING_IMPORT_KEY);
+    } catch (e) {}
+    history.replaceState(null, '', '/profile.html');
+  }
 
   try {
     const profile = await api.getProfile();
     populateForm(profile);
+    isNewProfile = !hasContent(profile);
 
-    if (hasContent(profile)) {
+    if (pending) {
+      importPanel.open = true;
+      await applyImport(pending);
+    } else if (hasContent(profile)) {
       // Returning users see a collapsed import panel; it is one click away.
       importPanel.open = wantsImport;
       document.getElementById('import-mode').hidden = false;
@@ -642,6 +697,12 @@ function refreshChecklist(source) {
   }
 
   savedSnapshot = snapshot();
+  if (pending) {
+    showImportResult();
+    return;
+  }
   refreshChecklist();
   if (wantsImport) importPanel.scrollIntoView({ block: 'start' });
+  // A brand-new account: open the guided LinkedIn import straight away.
+  if (params.get('welcome') === '1' && isNewProfile) LinkedInImport.open(importFromLinkedIn);
 })();

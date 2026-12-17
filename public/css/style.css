@@ -1753,3 +1753,804 @@ textarea {
     height: 28px;
   }
 }
+
+/* ===================== v12: guided "Import from LinkedIn" ===================== */
+
+:root {
+  --li-blue: #0a66c2;
+  --li-blue-dark: #004182;
+  --li-blue-soft: #e8f1fb;
+}
+
+/* Shared LinkedIn buttons */
+
+.btn-li-hero,
+.btn-li,
+.btn-li-small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: none;
+  border-radius: 999px;
+  font-family: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.btn-li-hero svg,
+.btn-li svg,
+.btn-li-small svg,
+[data-li-logo] svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.btn-li-hero span[data-li-logo],
+.btn-li-small span[data-li-logo] {
+  display: inline-flex;
+}
+
+.btn-li-hero {
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  color: var(--li-blue);
+  font-size: 1.02rem;
+  padding: 14px 26px;
+  box-shadow: 0 6px 18px rgba(0, 32, 80, 0.28);
+}
+
+.btn-li-hero:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(0, 32, 80, 0.34);
+}
+
+/* A slow shine across the main button so the eye lands on it. */
+.btn-li-hero::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(10, 102, 194, 0.14), transparent);
+  animation: li-shine 3.2s ease-in-out infinite;
+}
+
+@keyframes li-shine {
+  0%,
+  55% {
+    left: -60%;
+  }
+  100% {
+    left: 130%;
+  }
+}
+
+.btn-li {
+  background: var(--li-blue);
+  color: #fff;
+  font-size: 1rem;
+  padding: 13px 22px;
+  box-shadow: 0 4px 12px rgba(10, 102, 194, 0.3);
+}
+
+.btn-li:hover {
+  background: var(--li-blue-dark);
+  transform: translateY(-1px);
+}
+
+.btn-li-arrow {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.btn-li-small {
+  background: var(--li-blue);
+  color: #fff;
+  font-size: 0.88rem;
+  padding: 9px 16px;
+  white-space: nowrap;
+}
+
+.btn-li-small:hover {
+  background: var(--li-blue-dark);
+}
+
+.btn-li-hero:focus-visible,
+.btn-li:focus-visible,
+.btn-li-small:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+/* Dashboard: big card while the profile is empty */
+
+.li-hero {
+  display: grid;
+  margin-top: 4px;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: 26px 28px;
+  border-radius: 16px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 92% 10%, rgba(255, 255, 255, 0.18), transparent 40%),
+    linear-gradient(120deg, #0a66c2 0%, #0b5bb0 45%, #4f46e5 100%);
+  box-shadow: 0 12px 30px rgba(10, 102, 194, 0.28);
+  animation: li-rise 0.45s ease-out both;
+}
+
+@keyframes li-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.li-hero-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--li-blue);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+.li-hero-icon svg {
+  width: 36px;
+  height: 36px;
+}
+
+.li-hero-kicker {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.2);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.li-hero-text h2 {
+  margin: 8px 0 4px;
+  font-size: 1.45rem;
+  line-height: 1.2;
+}
+
+.li-hero-text p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.li-hero-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.li-hero-alt {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.84rem;
+}
+
+.li-hero-alt:hover {
+  color: #fff;
+}
+
+/* Dashboard: slim reminder once the profile has content */
+
+.li-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--li-blue-soft);
+  border: 1px solid #bcd6f2;
+  color: #0b3a68;
+  font-size: 0.9rem;
+}
+
+.li-strip-icon {
+  display: inline-flex;
+  color: var(--li-blue);
+}
+
+.li-strip-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.li-strip-text {
+  flex: 1;
+}
+
+/* Profile page: LinkedIn call-to-action inside the import card */
+
+.li-cta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, #0a66c2, #4f46e5);
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(10, 102, 194, 0.25);
+}
+
+.li-cta-text {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.import-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.import-or::before,
+.import-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+
+.import-or + .dropzone {
+  margin-top: var(--space-2);
+}
+
+.import-help-body a {
+  color: var(--li-blue);
+  font-weight: 600;
+}
+
+/* The pop-up */
+
+body.li-modal-open {
+  overflow: hidden;
+}
+
+.li-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.li-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.li-modal-panel {
+  position: relative;
+  width: min(620px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+  opacity: 0;
+  transform: translateY(12px) scale(0.98);
+  transition: opacity 0.2s, transform 0.2s;
+  outline: none;
+}
+
+.li-modal.is-open .li-modal-backdrop {
+  opacity: 1;
+}
+
+.li-modal.is-open .li-modal-panel {
+  opacity: 1;
+  transform: none;
+}
+
+.li-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.li-modal-close:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.li-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 60px 20px 24px;
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(120deg, #0a66c2, #4f46e5);
+  color: #fff;
+}
+
+.li-logo {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--li-blue);
+  flex: none;
+}
+
+.li-logo svg {
+  width: 28px;
+  height: 28px;
+}
+
+.li-modal-head h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.li-modal-head p {
+  margin: 3px 0 0;
+  font-size: 0.88rem;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.li-mobile-note {
+  margin: 16px 24px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.li-mobile-note a {
+  color: #92400e;
+  font-weight: 600;
+}
+
+.li-steps {
+  list-style: none;
+  margin: 0;
+  padding: 8px 24px 4px;
+}
+
+.li-step {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 14px;
+  padding: 18px 0;
+}
+
+.li-step + .li-step {
+  border-top: 1px solid var(--color-border);
+}
+
+.li-step-num {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--li-blue);
+  color: #fff;
+  font-weight: 700;
+  transition: background 0.2s;
+}
+
+.li-step-num svg {
+  width: 18px;
+  height: 18px;
+}
+
+.li-done {
+  display: none;
+}
+
+.li-step.is-done .li-step-num {
+  background: #059669;
+}
+
+.li-step.is-done .li-num {
+  display: none;
+}
+
+.li-step.is-done .li-done {
+  display: grid;
+}
+
+.li-step.is-next:not(.is-done) .li-step-num {
+  animation: li-pulse 1.6s ease-out infinite;
+}
+
+@keyframes li-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(10, 102, 194, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(10, 102, 194, 0);
+  }
+}
+
+.li-step-body h3 {
+  margin: 6px 0 12px;
+  font-size: 1.02rem;
+}
+
+.li-hint {
+  margin: 12px 0 10px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+.li-hint b {
+  color: var(--color-text);
+}
+
+/* A small picture of LinkedIn's profile buttons, pointing at "Save to PDF". */
+.li-mock {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  padding: 12px 12px 10px;
+  border-radius: 10px;
+  background: #f3f2ef;
+  border: 1px solid #e3e1dc;
+  font-size: 0.72rem;
+  user-select: none;
+}
+
+.li-mock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.li-mock-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--li-blue);
+  color: var(--li-blue);
+  background: #fff;
+  font-weight: 600;
+}
+
+.li-mock-btn-solid {
+  background: var(--li-blue);
+  color: #fff;
+}
+
+.li-mock-dots {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid #f59e0b;
+  background: #fff;
+  color: #555;
+  font-size: 0.7rem;
+  letter-spacing: -1px;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25);
+}
+
+.li-mock-menu {
+  display: flex;
+  flex-direction: column;
+  width: 190px;
+  margin: 8px 0 0 auto;
+  margin-right: 0;
+  padding: 4px 0;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+.li-mock-item {
+  position: relative;
+  padding: 5px 12px;
+  color: #444;
+}
+
+.li-mock-target {
+  background: #fef3c7;
+  color: #111;
+  font-weight: 700;
+  outline: 2px solid #f59e0b;
+  outline-offset: -2px;
+}
+
+.li-mock-cursor {
+  position: absolute;
+  right: 14px;
+  top: 6px;
+  width: 18px;
+  height: 18px;
+}
+
+.li-mock-cursor svg {
+  width: 18px;
+  height: 18px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+
+/* Step 2 drop area */
+
+.li-drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 16px;
+  border: 2px dashed #93c5fd;
+  border-radius: 12px;
+  background: #f5f9ff;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+
+.li-drop input[type='file'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.li-drop:hover,
+.li-drop:focus-visible,
+.li-drop.is-over {
+  border-color: var(--li-blue);
+  background: var(--li-blue-soft);
+  outline: none;
+}
+
+.li-drop.is-over {
+  transform: scale(1.01);
+}
+
+.li-step.is-next .li-drop {
+  border-color: var(--li-blue);
+}
+
+.li-drop-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--li-blue-soft);
+  color: var(--li-blue);
+}
+
+.li-drop-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.li-drop-title {
+  color: var(--li-blue);
+  font-size: 1rem;
+}
+
+.li-drop-sub {
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.li-spinner {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 4px solid #cfe1f5;
+  border-top-color: var(--li-blue);
+  animation: li-spin 0.8s linear infinite;
+}
+
+@keyframes li-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.li-drop.is-busy {
+  pointer-events: none;
+  border-style: solid;
+}
+
+.li-drop.is-busy .li-drop-icon,
+.li-drop.is-busy .li-drop-sub {
+  display: none;
+}
+
+.li-drop.is-busy .li-spinner {
+  display: block;
+}
+
+.li-status {
+  margin: 10px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.li-status:empty {
+  display: none;
+}
+
+.li-status.is-busy {
+  color: var(--color-text-muted);
+}
+
+.li-status.is-done {
+  color: #047857;
+  font-weight: 600;
+}
+
+.li-status.is-error {
+  color: var(--color-danger);
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.li-modal-foot {
+  margin: 4px 24px 22px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--color-bg);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+.li-modal-foot p {
+  margin: 0;
+}
+
+.li-modal-foot strong {
+  color: var(--color-text);
+}
+
+.li-modal-foot a {
+  color: var(--li-blue);
+  font-weight: 600;
+}
+
+.li-modal-foot .li-why {
+  margin-top: 8px;
+  font-size: 0.78rem;
+}
+
+/* Small screens */
+
+@media (max-width: 700px) {
+  .li-hero {
+    grid-template-columns: auto 1fr;
+    padding: 22px 20px;
+  }
+  .li-hero-actions {
+    grid-column: 1 / -1;
+  }
+  .li-hero-actions .btn-li-hero {
+    width: 100%;
+  }
+  .li-cta {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .li-hero-icon {
+    width: 48px;
+    height: 48px;
+  }
+  .li-hero-icon svg {
+    width: 26px;
+    height: 26px;
+  }
+  .li-hero-text h2 {
+    font-size: 1.2rem;
+  }
+  .li-strip {
+    flex-wrap: wrap;
+  }
+  .li-strip .btn-li-small {
+    width: 100%;
+  }
+  .li-modal {
+    padding: 0;
+    place-items: end stretch;
+  }
+  .li-modal-panel {
+    max-height: 92vh;
+    border-radius: 18px 18px 0 0;
+  }
+  .li-steps {
+    padding: 4px 16px;
+  }
+  .li-step {
+    grid-template-columns: 32px 1fr;
+    gap: 10px;
+  }
+  .li-step-num {
+    width: 30px;
+    height: 30px;
+  }
+  .li-modal-head {
+    padding: 18px 56px 16px 16px;
+  }
+  .li-head-extra {
+    display: none;
+  }
+  .li-modal-foot {
+    margin: 4px 16px 18px;
+  }
+  .btn-li {
+    width: 100%;
+  }
+  .li-mock-menu {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-li-hero::after,
+  .li-step.is-next .li-step-num,
+  .li-hero {
+    animation: none;
+  }
+  .li-modal-panel,
+  .li-modal-backdrop {
+    transition: none;
+  }
+}

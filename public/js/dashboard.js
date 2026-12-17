@@ -50,16 +50,40 @@ function escapeHtml(value) {
   return div.innerHTML;
 }
 
-// Warn early if there's nothing to build a resume from, and list past runs.
+// ---------- Import from LinkedIn ----------
+
+// The import runs here; the profile page then merges it into the form, saves it
+// and shows what is still missing.
+async function importFromLinkedIn(file) {
+  const result = await api.importProfile(file);
+  try {
+    sessionStorage.setItem(PENDING_IMPORT_KEY, JSON.stringify(result));
+  } catch (e) {
+    throw new Error('Your browser blocked saving the import. Open My Profile and drop the file there instead.');
+  }
+  window.location.href = '/profile.html?imported=1';
+}
+
+document.querySelectorAll('[data-li-logo]').forEach((el) => (el.innerHTML = LinkedInImport.LOGO));
+document.querySelectorAll('[data-li-open]').forEach((btn) =>
+  btn.addEventListener('click', () => LinkedInImport.open(importFromLinkedIn))
+);
+
+// Show the big LinkedIn card while there is nothing to build a resume from,
+// a slim reminder afterwards, and list past runs.
 (async () => {
   try {
     const profile = await api.getProfile();
     const isEmpty =
       !profile.personalInfo.fullName ||
       (profile.experience.length === 0 && profile.projects.length === 0);
-    if (isEmpty) document.getElementById('profile-warning').hidden = false;
+    document.getElementById('li-hero').hidden = !isEmpty;
+    document.getElementById('li-strip').hidden = isEmpty;
   } catch (err) {
     // A failure here shouldn't block the page; generating will surface it.
+  }
+  if (new URLSearchParams(window.location.search).get('import') === 'linkedin') {
+    LinkedInImport.open(importFromLinkedIn);
   }
 
   try {

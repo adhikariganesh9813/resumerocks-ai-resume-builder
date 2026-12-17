@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/css/style.css?v=11" />
+<link rel="stylesheet" href="/css/style.css?v=12" />
 </head>
 <body>
 
@@ -26,7 +26,7 @@
 
 <main class="page">
   <div class="banner banner-info" id="welcome-banner" hidden>
-    <strong>Welcome — start here.</strong> Import your LinkedIn profile or an existing resume below and most of this page fills itself in. Review it, add anything missing, and save. Everything you generate is built from this page.
+    <strong>Welcome — start here.</strong> Click <em>Import from LinkedIn</em> below (or upload a resume) and most of this page fills itself in and saves. Then add anything listed under <em>Still to fill in</em>. Everything you generate is built from this page.
   </div>
 
   <div class="page-heading">
@@ -42,6 +42,13 @@
       </span>
       <span class="import-toggle" aria-hidden="true"></span>
     </summary>
+
+    <div class="li-cta">
+      <button type="button" class="btn-li-hero" data-li-open><span data-li-logo></span>Import from LinkedIn</button>
+      <span class="li-cta-text"><strong>Recommended.</strong> Guided, 2 steps, about 30 seconds &mdash; fills in your experience, education and skills.</span>
+    </div>
+
+    <p class="import-or"><span>or drop any file</span></p>
 
     <label class="dropzone" id="dropzone" tabindex="0">
       <input type="file" id="import-file" accept=".pdf,.docx,.zip,.txt,application/pdf,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
@@ -60,8 +67,8 @@
     <details class="import-help">
       <summary>How do I get my LinkedIn profile as a file?</summary>
       <div class="import-help-body">
-        <p><strong>Fastest — profile PDF (about 10 seconds):</strong> open your LinkedIn profile, click <em>Resources</em> (or <em>More</em>) under your name, then <em>Save to PDF</em>. Upload that file here. It includes your summary, experience, education, top skills, languages and certifications.</p>
-        <p><strong>Most complete — data archive:</strong> LinkedIn → <em>Settings &amp; Privacy</em> → <em>Data privacy</em> → <em>Get a copy of your data</em>. Pick <em>Profile, Positions, Education, Skills</em> (or the full archive) and request it. LinkedIn emails you a download link, usually within about 10 minutes. Upload the .zip as it is — it includes every skill and your projects.</p>
+        <p><strong>Fastest — profile PDF (about 10 seconds):</strong> <a href="https://www.linkedin.com/in/me/" target="_blank" rel="noopener">open your LinkedIn profile &#8599;</a>, click the <em>&bull;&bull;&bull;</em> button next to <em>Enhance profile</em>, then <em>Save to PDF</em>. Upload that file here. It includes your summary, experience, education, top skills, languages and certifications.</p>
+        <p><strong>Most complete — data archive:</strong> <a href="https://www.linkedin.com/mypreferences/d/download-my-data" target="_blank" rel="noopener">open LinkedIn's Download my data page &#8599;</a>, tick <em>Profile</em> (or the full archive) and click <em>Request archive</em>. LinkedIn emails you a download link, usually within about 10 minutes. Upload the .zip as it is — it includes every skill and your projects.</p>
         <p class="import-note">Why a file? LinkedIn only lets outside apps read your name, email and photo. Your work history is only available through these exports.</p>
       </div>
     </details>
@@ -356,7 +363,8 @@
   </div>
 </template>
 
-<script src="/js/api.js?v=11"></script>
-<script src="/js/profile.js?v=11"></script>
+<script src="/js/api.js?v=12"></script>
+<script src="/js/linkedin-import.js?v=12"></script>
+<script src="/js/profile.js?v=12"></script>
 </body>
 </html>

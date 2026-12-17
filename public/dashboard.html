@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/css/style.css?v=11" />
+<link rel="stylesheet" href="/css/style.css?v=12" />
 </head>
 <body>
 
@@ -26,13 +26,30 @@
 
 <main class="page">
 
+  <!-- Shown while the profile has no work history: the first thing to do. -->
+  <section class="li-hero" id="li-hero" hidden>
+    <span class="li-hero-icon" data-li-logo></span>
+    <div class="li-hero-text">
+      <span class="li-hero-kicker">Start here &middot; 30 seconds</span>
+      <h2>Fill your profile from LinkedIn</h2>
+      <p>Your experience, education and skills, filled in for you. No typing &mdash; just two clicks on LinkedIn.</p>
+    </div>
+    <div class="li-hero-actions">
+      <button type="button" class="btn-li-hero" data-li-open><span data-li-logo></span>Import from LinkedIn</button>
+      <a href="/profile.html#import" class="li-hero-alt">or upload a resume instead</a>
+    </div>
+  </section>
+
+  <!-- Once the profile has content: a slimmer reminder that stays one click away. -->
   <div class="page-heading">
     <h1>Generate a tailored resume</h1>
     <p>Paste the job description, pick how closely you want to match it, and generate.</p>
   </div>
 
-  <div class="banner banner-warning" id="profile-warning" hidden>
-    <strong>Your profile is empty.</strong> <a href="/profile.html#import">Import it from LinkedIn or your resume</a> — it takes about a minute — before generating.
+  <div class="li-strip" id="li-strip" hidden>
+    <span class="li-strip-icon" data-li-logo></span>
+    <span class="li-strip-text"><strong>New job or new skills?</strong> Refresh your profile from LinkedIn in 30 seconds.</span>
+    <button type="button" class="btn-li-small" data-li-open>Update from LinkedIn</button>
   </div>
 
   <section class="card">
@@ -83,7 +100,8 @@
 
 </main>
 
-<script src="/js/api.js?v=11"></script>
-<script src="/js/dashboard.js?v=11"></script>
+<script src="/js/api.js?v=12"></script>
+<script src="/js/linkedin-import.js?v=12"></script>
+<script src="/js/dashboard.js?v=12"></script>
 </body>
 </html>
